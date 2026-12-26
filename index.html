@@ -268,7 +268,11 @@ const isAdmin = (user) => !!user && ADMIN_EMAILS.includes((user.email || "").toL
 
 // ─── FASE ACTUAL: VALIDACIÓN, SIN COSTO ────────────────────────────────────────
 const fmt = (n) => `$${Number(n).toLocaleString("es-MX")} MXN`;
-const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
+// Escapa también las comillas: el resultado se usa dentro de atributos HTML (value="...", data-*="...").
+const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s) => (s == null ? "" : String(s)).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+// Deja solo los 10 dígitos nacionales para wa.me (quita guiones, espacios y el prefijo 52 / 521).
+const waPhone = (p) => String(p == null ? "" : p).replace(/\D/g, "").replace(/^521?(?=\d{10}$)/, "");
 
 // ─── CATEGORY ICONS ─────────────────────────────────────────────────────────────
 const ICON_AC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="7" rx="2"/><path d="M6 13v2M10 13v3M14 13v2M18 13v3"/><circle cx="18.5" cy="9.5" r="1"/></svg>`;
@@ -365,7 +369,7 @@ function buildWaLink(tech, job, description) {
   if (description && description.trim()) lines.push(`Lo que está pasando: ${description.trim()}`);
   lines.push("¿Podrías darme más información y una cotización?");
   const text = encodeURIComponent(lines.join(" "));
-  return `https://wa.me/52${tech.phone}?text=${text}`;
+  return `https://wa.me/52${waPhone(tech.phone)}?text=${text}`;
 }
 
 // ─── GLOBAL STATE ────────────────────────────────────────────────────────────────
@@ -718,7 +722,7 @@ function NavHTML() {
   const userBlock = user ? `
     <div style="position:relative">
       <button class="user-chip" id="userMenuBtn">
-        <img src="${user.photoURL || ""}" alt="${esc(user.displayName || "")}" onerror="this.style.display='none'">
+        <img src="${esc(user.photoURL || "")}" alt="${esc(user.displayName || "")}" onerror="this.style.display='none'">
         <span class="hide-mobile" style="font-size:13px;font-weight:600;color:var(--navy)">${esc((user.displayName || "").split(" ")[0] || "Cuenta")}</span>
       </button>
       ${S.auth.menuOpen ? `
@@ -793,7 +797,7 @@ function TechCardHTML(tech) {
   return `
   <div class="card" style="padding:20px">
     <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:14px">
-      <div class="av" style="background:${tech.avatarColor}">${tech.avatar}</div>
+      <div class="av" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
           <h3 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);line-height:1.2">${esc(tech.name)}</h3>
@@ -1083,7 +1087,7 @@ function RequestHTML() {
       <div class="con" style="max-width:540px">
 
         <div style="display:flex;gap:14px;align-items:center;margin-bottom:24px;background:var(--bg-warm);border-radius:var(--rs);padding:14px 16px;border:1px solid var(--border)">
-          <div class="av" style="background:${tech.avatarColor}">${tech.avatar}</div>
+          <div class="av" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
           <div>
             <div style="font-family:var(--fd);font-weight:600;color:var(--navy);font-size:15px">${esc(tech.name)}</div>
             <div style="font-size:13px;color:var(--muted)">${tech.rating != null ? "⭐ " + tech.rating + " · " : ""}${esc(tech.zone)}</div>
@@ -1205,7 +1209,7 @@ function ProfileHTML() {
     <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
       <div class="con">
         <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
-          <div class="av av-lg" style="background:${tech.avatarColor}">${tech.avatar}</div>
+          <div class="av av-lg" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
           <div style="flex:1;min-width:200px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
               <h1 style="font-family:var(--fd);font-size:clamp(24px,5vw,30px);font-weight:700;color:var(--navy);margin-bottom:6px">${esc(tech.name)}</h1>
@@ -1249,7 +1253,7 @@ function ProfileHTML() {
                 <h3 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);margin-bottom:6px">¿Listo para empezar?</h3>
                 <p style="font-size:13px;color:var(--muted);margin-bottom:18px;line-height:1.6">Arma tu solicitud y contacta directo al técnico. Sin costo por ahora.</p>
                 <button class="btn btn-amber full" style="margin-bottom:10px" data-nav="eval" data-id="${tech.id}">Solicitar</button>
-                <a href="https://wa.me/52${tech.phone}" target="_blank" rel="noopener noreferrer" class="btn btn-wa-lg">${WA_SVG} WhatsApp directo</a>
+                <a href="https://wa.me/52${waPhone(tech.phone)}" target="_blank" rel="noopener noreferrer" class="btn btn-wa-lg">${WA_SVG} WhatsApp directo</a>
                 <div class="divider"></div>
               </div>
               <div style="display:flex;flex-direction:column;gap:10px">
@@ -1270,7 +1274,7 @@ function ProfileHTML() {
         <div style="font-weight:600;font-size:14px;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(tech.name)}</div>
         <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Contacto directo, sin costo de plataforma</div>
       </div>
-      <a href="https://wa.me/52${tech.phone}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="flex-shrink:0;padding:12px 14px;font-size:14px" aria-label="WhatsApp directo">${WA_SVG}</a>
+      <a href="https://wa.me/52${waPhone(tech.phone)}" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="flex-shrink:0;padding:12px 14px;font-size:14px" aria-label="WhatsApp directo">${WA_SVG}</a>
       <button class="btn btn-amber" style="flex-shrink:0;padding:12px 16px;font-size:14px" data-nav="eval" data-id="${tech.id}">Solicitar →</button>
     </div>
   </div>`;
@@ -1665,7 +1669,7 @@ function SignupHTML() {
           </div>
           <p style="font-size:13px;color:var(--mid)">${esc(tech.name)} · ${esc(tech.category || "Aire acondicionado")}</p>
         </div>
-        ${user && user.photoURL ? `<img src="${user.photoURL}" alt="" style="width:44px;height:44px;border-radius:50%">` : ""}
+        ${user && user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" style="width:44px;height:44px;border-radius:50%">` : ""}
       </div>
     </div>
 
@@ -1737,7 +1741,7 @@ function AdminActiveTechCardHTML(t) {
   <div class="req-card">
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px">
       <div style="display:flex;gap:12px;align-items:center">
-        <div class="av" style="background:${t.avatarColor};width:40px;height:40px;font-size:14px">${t.avatar}</div>
+        <div class="av" style="background:${t.avatarColor};width:40px;height:40px;font-size:14px">${esc(t.avatar)}</div>
         <div>
           <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(t.name)}</div>
           <div style="font-size:12px;color:var(--muted)">${esc(t.business || "")}</div>
