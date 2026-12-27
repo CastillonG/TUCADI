@@ -115,6 +115,19 @@ service cloud.firestore {
     }
 
     match /solicitudes_clientes/{docId} {
+      // Técnico y cliente confirman por separado, cada quien en su campo. La segunda
+      // confirmación, y solo esa, deja la solicitud como terminada.
+      function confirmsDone(mine, other) {
+        let d = request.resource.data;
+        return resource.data.status != 'completado'
+          && !(mine in resource.data)
+          && d[mine] == request.time
+          && (other in resource.data
+              ? (changed().hasOnly([mine, 'status', 'completedAt'])
+                 && d.status == 'completado' && d.completedAt == request.time)
+              : changed().hasOnly([mine]));
+      }
+
       allow read: if signedIn() && (resource.data.clientUid == request.auth.uid
         || isAdmin()
         || tech(resource.data.technicianId).submittedBy == request.auth.uid);
@@ -123,6 +136,8 @@ service cloud.firestore {
         && request.resource.data.clientUid == request.auth.uid
         && request.resource.data.status == 'nueva'
         && request.resource.data.reviewed == false
+        && !('techDoneAt' in request.resource.data)
+        && !('clientDoneAt' in request.resource.data)
         && tech(request.resource.data.technicianId).status == 'activo'
         && tech(request.resource.data.technicianId).submittedBy != request.auth.uid;
 
@@ -133,16 +148,13 @@ service cloud.firestore {
             && request.resource.data.reviewed == true
             && existsAfter(/databases/$(database)/documents/resenas/$(docId)))
         || (signedIn() && resource.data.clientUid == request.auth.uid
-            && resource.data.status != 'completado'
-            && changed().hasOnly(['status', 'completedAt', 'completedBy'])
-            && request.resource.data.status == 'completado'
-            && request.resource.data.completedAt == request.time
-            && request.resource.data.completedBy == 'cliente')
+            && confirmsDone('clientDoneAt', 'techDoneAt'))
         || (signedIn()
             && tech(resource.data.technicianId).submittedBy == request.auth.uid
-            && resource.data.status != 'completado'
-            && changed().hasOnly(['status', 'completedAt'])
-            && request.resource.data.status in ['en_proceso', 'completado']);
+            && (confirmsDone('techDoneAt', 'clientDoneAt')
+                || (resource.data.status != 'completado'
+                    && changed().hasOnly(['status'])
+                    && request.resource.data.status == 'en_proceso')));
 
       allow delete: if isAdmin();
     }

@@ -275,10 +275,12 @@ function publicName(name) {
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 
-// Abre el servicio del enlace "?resena=..." cuando ya se cargaron las solicitudes.
+// Abre el servicio del enlace "?resena=..." cuando ya se cargaron las solicitudes:
+// primero la confirmación del cliente, si falta, y luego la reseña.
 function openReviewLink() {
   const r = S.myRequests.list.find(x => x.id === S.reviewLink);
   if (r && r.status === "completado" && !r.reviewed) S.reviewForm.openRequestId = r.id;
+  else if (r && r.status !== "completado" && !r.clientDoneAt) S.finish.confirmingId = r.id;
   if (r) clearReviewLink();
 }
 
@@ -290,7 +292,8 @@ function clearReviewLink() {
 
 function buildReviewLink(n) {
   const first = (n.clientName || "").trim().split(/\s+/)[0];
-  const text = `Hola${first ? " " + first : ""}, gracias por tu confianza. ¿Me ayudas con una reseña de mi trabajo en TUCADI? Entra aquí con la misma cuenta con la que me contactaste: ${location.origin}/?resena=${n.id}`;
+  const ask = n.status === "completado" ? "¿Me ayudas con una reseña de mi trabajo en TUCADI?" : "¿Me ayudas a confirmar en TUCADI que el trabajo quedó terminado y a dejar tu reseña?";
+  const text = `Hola${first ? " " + first : ""}, gracias por tu confianza. ${ask} Entra aquí con la misma cuenta con la que me contactaste: ${location.origin}/?resena=${n.id}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -315,16 +318,25 @@ async function fetchProfileReviews(techId) {
   }
 }
 
-async function finishService(requestId) {
+// El trabajo queda terminado solo cuando técnico y cliente lo confirman. "mine" es
+// el campo de quien confirma; la segunda confirmación cambia el estado. Va en una
+// transacción por si los dos confirman al mismo tiempo.
+async function finishService(requestId, mine) {
+  const other = mine === "clientDoneAt" ? "techDoneAt" : "clientDoneAt";
   S.finish.busy = true;
   renderApp();
   try {
-    await updateDoc(doc(db, "solicitudes_clientes", requestId), {
-      status: "completado",
-      completedAt: serverTimestamp(),
-      completedBy: "cliente",
+    const ref = doc(db, "solicitudes_clientes", requestId);
+    const finished = await runTransaction(db, async (tx) => {
+      const data = (await tx.get(ref)).data();
+      const both = !!data[other];
+      tx.update(ref, {
+        [mine]: serverTimestamp(),
+        ...(both ? { status: "completado", completedAt: serverTimestamp() } : {}),
+      });
+      return both;
     });
-    S.reviewForm.openRequestId = requestId;
+    if (finished && mine === "clientDoneAt") S.reviewForm.openRequestId = requestId;
   } catch (err) {
     console.error("Error marcando servicio como terminado:", err);
     alert("No se pudo marcar como terminado. Intenta de nuevo.");
@@ -744,8 +756,8 @@ function NavHTML() {
 
   const profileLabel = S.myTech.doc ? "Mi perfil" : "Soy técnico";
   const isActiveTech = S.myTech.doc && S.myTech.doc.status === "activo";
-  const techNewNotifCount = isActiveTech ? S.myTech.notifications.filter(n => n.status === "nueva" || n.status === undefined).length : 0;
-  const clientPendingReviewCount = (S.myRequests.list || []).filter(r => r.status === "completado" && !r.reviewed).length;
+  const techNewNotifCount = isActiveTech ? S.myTech.notifications.filter(needsTech).length : 0;
+  const clientPendingReviewCount = (S.myRequests.list || []).filter(needsClient).length;
   const totalBellCount = techNewNotifCount + clientPendingReviewCount;
   const bellBtn = (isActiveTech || clientPendingReviewCount > 0) ? `
     <button class="bell-btn" data-open-notifications title="Notificaciones">
@@ -937,7 +949,7 @@ function HowHTML() {
     { n: "02", t: "Solicita una evaluación", b: "Cuéntale qué está pasando y crea tu cuenta al enviarla. TUCADI arma un mensaje con el resumen y lo abre directo en WhatsApp." },
     { n: "03", t: "Recibe tu cotización", b: "El técnico te contacta, evalúa el problema y te dice el precio. Tú decides si aceptar." },
     { n: "04", t: "Se realiza el trabajo", b: "Coordinan la fecha, forma de pago y detalles directo entre ustedes — por ahora fuera de la app." },
-    { n: "05", t: "Deja tu reseña", b: "Cuando termine el trabajo, tú o el técnico lo marcan como terminado y cuentas cómo te fue. Así otros clientes eligen mejor." },
+    { n: "05", t: "Deja tu reseña", b: "Cuando termine el trabajo, tú y el técnico lo marcan como terminado y tú cuentas cómo te fue. Así otros clientes eligen mejor." },
   ];
   const techBullets = [
     "Tú defines tus precios y tiempos, siempre.",
@@ -1220,7 +1232,7 @@ function ProfileHTML() {
 
   const reviewsBlock = `
     <h2 style="font-family:var(--fd);font-size:19px;font-weight:600;color:var(--navy);margin-bottom:14px">Reseñas ${tech.reviewCount > 0 ? `(${tech.reviewCount})` : ""}</h2>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Solo quien contactó a este técnico por TUCADI y tiene el servicio marcado como terminado puede dejar reseña, desde "Mis servicios".</p>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Solo dejan reseña clientes que contactaron a este técnico por TUCADI, cuando los dos confirman que el trabajo terminó.</p>
     ${reviewsListBlock}`;
 
   return `
@@ -1372,6 +1384,17 @@ function RegistrationFormHTML(existing) {
   </form>`;
 }
 
+// Solicitudes que esperan algo del técnico: es nueva o falta su confirmación.
+function needsTech(n) {
+  if (n.status === "completado" || n.techDoneAt) return false;
+  return n.status === "nueva" || n.status === undefined || !!n.clientDoneAt;
+}
+
+// Servicios que esperan algo del cliente: su confirmación o su reseña.
+function needsClient(r) {
+  return r.status === "completado" ? !r.reviewed : !!r.techDoneAt && !r.clientDoneAt;
+}
+
 function notifStatusLabel(status) {
   if (status === "completado") return { label: "Completado", cls: "sp-activo" };
   if (status === "en_proceso") return { label: "En proceso", cls: "sp-pendiente" };
@@ -1392,10 +1415,11 @@ function NotificationsHTML() {
     ${notifs.map(n => {
       const st = notifStatusLabel(n.status);
       const isOpen = n.status === "nueva" || n.status === undefined;
-      const isInProgress = n.status === "en_proceso";
       const isDone = n.status === "completado";
+      const waitsClient = !isDone && !!n.techDoneAt;
+      const waitsTech = !isDone && !n.techDoneAt;
       return `
-      <div class="notif-card ${isOpen ? "nueva" : ""}">
+      <div class="notif-card ${needsTech(n) ? "nueva" : ""}">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px">
           <div>
             <div style="font-weight:600;font-size:14px;color:var(--navy)">${esc(n.clientName || "Cliente")}</div>
@@ -1404,14 +1428,15 @@ function NotificationsHTML() {
           <span class="status-pill ${st.cls}">${st.label}</span>
         </div>
         ${n.description ? `<p style="font-size:13px;color:var(--mid);line-height:1.6;margin-bottom:10px">${esc(n.description)}</p>` : ""}
+        ${waitsTech && n.clientDoneAt ? `<p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">El cliente ya marcó el trabajo como terminado. Confírmalo para que pueda dejarte su reseña.</p>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${isOpen ? `<button class="btn btn-outline" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|en_proceso">Marcar en proceso</button>` : ""}
-          ${(isOpen || isInProgress) ? `<button class="btn btn-navy" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|completado">✓ Marcar como terminado</button>` : ""}
+          ${isOpen && waitsTech && !n.clientDoneAt ? `<button class="btn btn-outline" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|en_proceso">Marcar en proceso</button>` : ""}
+          ${waitsTech ? `<button class="btn btn-navy" style="font-size:12px;padding:7px 12px" ${S.finish.busy ? "disabled" : ""} data-tech-finish="${n.id}">✓ ${n.clientDoneAt ? "Confirmar que terminó" : "Marcar como terminado"}</button>` : ""}
         </div>
         ${isDone && n.reviewed ? `<p style="font-size:12px;color:var(--green);font-weight:600">✓ Servicio terminado. El cliente ya dejó su reseña.</p>` : ""}
-        ${isDone && !n.reviewed ? `
-          <p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">✓ ${n.completedBy === "cliente" ? "El cliente marcó el servicio como terminado." : "Servicio terminado."} Pídele su reseña: ayuda a que más clientes te elijan.</p>
-          <a class="btn btn-wa" style="font-size:13px;padding:9px 14px" href="${esc(buildReviewLink(n))}" target="_blank" rel="noopener">${WA_SVG} Pedir reseña por WhatsApp</a>
+        ${(isDone && !n.reviewed) || waitsClient ? `
+          <p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">✓ ${waitsClient ? "Ya lo marcaste como terminado. Falta que el cliente lo confirme para poder dejar su reseña." : "Servicio terminado. Pídele su reseña: ayuda a que más clientes te elijan."}</p>
+          <a class="btn btn-wa" style="font-size:13px;padding:9px 14px" href="${esc(buildReviewLink(n))}" target="_blank" rel="noopener">${WA_SVG} ${waitsClient ? "Pedir confirmación y reseña" : "Pedir reseña por WhatsApp"}</a>
           <p style="font-size:11px;color:var(--muted);margin-top:8px">WhatsApp te pedirá elegir el chat de ${esc(n.clientName || "tu cliente")}.</p>` : ""}
       </div>`;
     }).join("")}
@@ -1445,17 +1470,19 @@ function MyServiceCardHTML(r) {
         </div>
       </div>` : `
       <button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-toggle-review-form="${r.id}">✎ Dejar una reseña</button>`)
-    : (r.status !== "completado" ? `
+    : (r.status !== "completado" ? (r.clientDoneAt ? `
+      <p style="font-size:12px;color:var(--mid);margin-top:10px">✓ Ya lo marcaste como terminado. Podrás dejar tu reseña cuando el técnico también lo confirme.</p>` : `
+      ${r.techDoneAt ? `<p style="font-size:13px;color:var(--navy);margin-top:10px">El técnico marcó el trabajo como terminado. Confírmalo para dejar tu reseña.</p>` : ""}
       ${S.finish.confirmingId === r.id ? `
       <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-        <p style="font-size:13px;color:var(--navy);font-weight:600;margin-bottom:10px">¿El técnico ya terminó el trabajo? No podrás deshacerlo.</p>
+        <p style="font-size:13px;color:var(--navy);font-weight:600;margin-bottom:10px">¿El trabajo ya quedó terminado? No podrás deshacerlo.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.finish.busy ? "disabled" : ""} data-confirm-finish="${r.id}">${S.finish.busy ? "Guardando..." : "Sí, ya terminó"}</button>
           <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-finish>Todavía no</button>
         </div>
       </div>` : `
       <div><button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-ask-finish="${r.id}">✓ El trabajo ya terminó</button></div>
-      <p style="font-size:12px;color:var(--muted);margin-top:8px">Al marcarlo podrás dejar tu reseña.</p>`}` : "");
+      ${r.techDoneAt ? "" : `<p style="font-size:12px;color:var(--muted);margin-top:8px">Podrás dejar tu reseña cuando tú y el técnico lo confirmen.</p>`}`}`) : "");
 
   return `
   <div class="req-card">
@@ -1709,7 +1736,7 @@ function SignupHTML() {
         <div class="tab-row" style="margin-bottom:20px">
           <button class="tab-btn ${S.signup.tab === "editar" ? "active" : ""}" data-signup-tab="editar">Editar información</button>
           <button class="tab-btn ${S.signup.tab === "notificaciones" ? "active" : ""}" data-signup-tab="notificaciones">
-            Notificaciones ${S.myTech.notifications.filter(n => n.status === "nueva").length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${S.myTech.notifications.filter(n => n.status === "nueva").length}</span>` : ""}
+            Notificaciones ${S.myTech.notifications.filter(needsTech).length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${S.myTech.notifications.filter(needsTech).length}</span>` : ""}
           </button>
           <button class="tab-btn ${S.signup.tab === "dashboard" ? "active" : ""}" data-signup-tab="dashboard">Dashboard</button>
         </div>
@@ -2007,7 +2034,13 @@ document.addEventListener("click", (e) => {
 
   const confirmFinishEl = e.target.closest("[data-confirm-finish]");
   if (confirmFinishEl) {
-    finishService(confirmFinishEl.getAttribute("data-confirm-finish"));
+    finishService(confirmFinishEl.getAttribute("data-confirm-finish"), "clientDoneAt");
+    return;
+  }
+
+  const techFinishEl = e.target.closest("[data-tech-finish]");
+  if (techFinishEl) {
+    finishService(techFinishEl.getAttribute("data-tech-finish"), "techDoneAt");
     return;
   }
 
@@ -2030,7 +2063,7 @@ document.addEventListener("click", (e) => {
   const bellEl = e.target.closest("[data-open-notifications]");
   if (bellEl) {
     const isActiveTech = S.myTech.doc && S.myTech.doc.status === "activo";
-    const techNewNotifCount = isActiveTech ? S.myTech.notifications.filter(n => n.status === "nueva" || n.status === undefined).length : 0;
+    const techNewNotifCount = isActiveTech ? S.myTech.notifications.filter(needsTech).length : 0;
     if (techNewNotifCount > 0) {
       S.signup.tab = "notificaciones";
       S.page = "signup";
@@ -2156,9 +2189,7 @@ document.addEventListener("click", (e) => {
   if (setNotifStatusEl) {
     const [id, newStatus] = setNotifStatusEl.getAttribute("data-set-notif-status").split("|");
     setNotifStatusEl.disabled = true;
-    const payload = { status: newStatus };
-    if (newStatus === "completado") payload.completedAt = serverTimestamp();
-    updateDoc(doc(db, "solicitudes_clientes", id), payload)
+    updateDoc(doc(db, "solicitudes_clientes", id), { status: newStatus })
       .catch(err => { console.error("Error actualizando notificación:", err); setNotifStatusEl.disabled = false; });
     return;
   }
