@@ -27,7 +27,11 @@ service cloud.firestore {
     function validProfile(d) {
       return d.name is string && d.name.size() > 0 && d.name.size() <= 100
         && !d.name.matches('(?s).*[<>"].*')
-        && d.phone is string && d.phone.matches('[0-9+() .-]{7,25}');
+        && (!('phone' in d) || validPhone(d.phone));
+    }
+
+    function validPhone(p) {
+      return p is string && p.matches('[0-9+() .-]{7,25}');
     }
 
     match /tecnicos/{docId} {
@@ -64,9 +68,18 @@ service cloud.firestore {
           && actual > expected - 0.001 && actual < expected + 0.001;
       }
 
-      allow read: if signedIn() && (resource.data.status == 'activo'
-        || resource.data.submittedBy == request.auth.uid
-        || isAdmin());
+      // Una ficha pública la lee cualquiera, así que no puede llevar teléfono ni correo.
+      function safeIfPublic() {
+        let d = request.resource.data;
+        return d.get('publico', false) == false
+          || (d.publico == true && d.status == 'activo'
+              && !('phone' in d) && !('submittedByEmail' in d));
+      }
+
+      allow read: if resource.data.publico == true
+        || (signedIn() && (resource.data.status == 'activo'
+            || resource.data.submittedBy == request.auth.uid
+            || isAdmin()));
 
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(profileFields().concat(
@@ -74,16 +87,31 @@ service cloud.firestore {
         && request.resource.data.status == 'pendiente'
         && request.resource.data.submittedBy == request.auth.uid
         && request.resource.data.submittedByEmail == request.auth.token.email
+        && 'phone' in request.resource.data
         && validProfile(request.resource.data);
 
-      allow update: if isAdmin()
+      allow update: if safeIfPublic() && (isAdmin()
         || (signedIn() && resource.data.submittedBy == request.auth.uid
             && (editsProfile() || reapplies())
             && validProfile(request.resource.data))
-        || (signedIn() && addsOneRating());
+        || (signedIn() && addsOneRating()));
 
       allow delete: if isAdmin()
         || (signedIn() && resource.data.submittedBy == request.auth.uid);
+    }
+
+    // Teléfono de cada técnico público. Se lee de uno en uno y solo con cuenta.
+    match /contactos_tecnicos/{techId} {
+      function isOwner() {
+        return signedIn() && tech(techId).submittedBy == request.auth.uid;
+      }
+
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        || (isOwner() && request.resource.data.keys().hasOnly(['phone'])
+            && validPhone(request.resource.data.phone));
+      allow delete: if isAdmin() || isOwner();
     }
 
     match /solicitudes_clientes/{docId} {
@@ -104,6 +132,12 @@ service cloud.firestore {
             && changed().hasOnly(['reviewed'])
             && request.resource.data.reviewed == true
             && existsAfter(/databases/$(database)/documents/resenas/$(docId)))
+        || (signedIn() && resource.data.clientUid == request.auth.uid
+            && resource.data.status != 'completado'
+            && changed().hasOnly(['status', 'completedAt', 'completedBy'])
+            && request.resource.data.status == 'completado'
+            && request.resource.data.completedAt == request.time
+            && request.resource.data.completedBy == 'cliente')
         || (signedIn()
             && tech(resource.data.technicianId).submittedBy == request.auth.uid
             && resource.data.status != 'completado'
@@ -114,13 +148,16 @@ service cloud.firestore {
     }
 
     match /resenas/{docId} {
-      allow read: if signedIn();
+      allow read: if resource.data.publico == true || signedIn();
 
       // Una reseña por servicio terminado: su id es el de la solicitud, y se guarda
       // en la misma operación que marca la solicitud y actualiza el promedio.
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['technicianId', 'requestId', 'rating',
-             'comment', 'clientName', 'clientUid', 'createdAt'])
+             'comment', 'clientName', 'clientUid', 'createdAt', 'publico'])
+        && request.resource.data.publico == true
+        && request.resource.data.clientName is string
+        && request.resource.data.clientName.size() <= 100
         && request.resource.data.requestId == docId
         && getAfter(/databases/$(database)/documents/solicitudes_clientes/$(docId)).data.reviewed == true
         && getAfter(/databases/$(database)/documents/tecnicos/$(request.resource.data.technicianId)).data.lastReviewId == docId
@@ -135,7 +172,10 @@ service cloud.firestore {
         && job(request.resource.data.requestId).status == 'completado'
         && job(request.resource.data.requestId).reviewed == false;
 
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        && (request.resource.data.get('publico', false) == false
+            || !('clientEmail' in request.resource.data));
+      allow delete: if isAdmin();
     }
 
     match /reportes_tecnicos/{docId} {

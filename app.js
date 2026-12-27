@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getFirestore, collection, addDoc, serverTimestamp,
-  query, where, onSnapshot, doc, updateDoc, deleteDoc, limit, getDocs, runTransaction, deleteField,
+  query, where, onSnapshot, doc, updateDoc, limit, getDocs, runTransaction, deleteField, writeBatch, getDoc,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
@@ -104,12 +104,12 @@ function mapFirestoreTechToDisplayTech(id, d) {
     zone: (d.zones && d.zones[0]) || "",
     zones: d.zones || [],
     description: d.description || "",
-    phone: d.phone || "",
+    phone: d.phone || "", // solo en fichas que aún no pasan por "Abrir directorio"
     avatar: initialsOf(d.name),
     avatarColor: colorForName(d.name || ""),
     jobs: [],
     isReal: true,
-    hasPublicEmail: d.submittedByEmail != null,
+    isPublic: d.publico === true,
   };
 }
 
@@ -137,13 +137,13 @@ const REPORT_REASONS = [
   "Otro motivo",
 ];
 
-function buildWaLink(tech, job, description) {
+function buildWaLink(tech, phone, job, description) {
   const lines = [`Hola ${tech.name.split(" ")[0]}, te contacto desde TUCADI.`];
   if (job) lines.push(`Me interesa: ${job.name} (referencia ${fmt(job.price)}).`);
   if (description && description.trim()) lines.push(`Lo que está pasando: ${description.trim()}`);
   lines.push("¿Podrías darme más información y una cotización?");
   const text = encodeURIComponent(lines.join(" "));
-  return `https://wa.me/52${waPhone(tech.phone)}?text=${text}`;
+  return `https://wa.me/52${waPhone(phone)}?text=${text}`;
 }
 
 // ─── GLOBAL STATE ────────────────────────────────────────────────────────────────
@@ -151,15 +151,21 @@ const S = {
   page: "home",
   eid: null,
   list: { search: "", svc: "", zone: "", rating: "", open: false },
-  request: { selectedJob: null },
+  directory: { loading: true, error: false },
+  request: { selectedJob: null, description: "" },
+  // Teléfono del técnico al que se le está solicitando; solo se lee con cuenta.
+  contact: { techId: null, phone: "", loading: false, error: false },
   profile: { selJob: null },
   signup: { done: false, tab: "editar" },
-  auth: { user: null, loading: true, signingIn: false, error: "", menuOpen: false, mode: "signin", emailBusy: false },
-  admin: { tab: "solicitudes", requests: [], rejectingId: null, deletingId: null, reports: [], reviewsWithEmail: [], cleaningEmails: false },
-  myTech: { doc: null, loading: true, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false },
+  auth: { user: null, loading: true, signingIn: false, error: "", menuOpen: false, mode: "signin", emailBusy: false, reason: "", returnTo: null, backTo: null },
+  admin: { tab: "solicitudes", requests: [], rejectingId: null, deletingId: null, reports: [], contacts: {}, privateReviews: [], publishing: false },
+  myTech: { doc: null, loading: true, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false },
   activeTechs: [],
   profileReviews: { techId: null, list: [], loading: false },
   reviewForm: { openRequestId: null, submitting: false },
+  // Id de la solicitud que llega en el enlace "?resena=..." que manda el técnico.
+  reviewLink: new URLSearchParams(location.search).get("resena"),
+  finish: { confirmingId: null, busy: false },
   myRequests: { list: [], loading: true },
   report: { open: false, techId: null, techName: null, selectedReasons: [], submitting: false, menuOpenForId: null },
   ui: { mobileMenuOpen: false },
@@ -167,7 +173,9 @@ const S = {
 
 let unsubAdminRequests = null;
 let unsubAdminReports = null;
+let unsubAdminContacts = null;
 let unsubMyTech = null;
+let unsubMyContact = null;
 let unsubMyNotifications = null;
 let unsubMyNotificationsByPhone = null;
 let unsubActiveTechs = null;
@@ -176,29 +184,61 @@ let unsubMyRequests = null;
 function clearRealtimeListeners() {
   if (unsubAdminRequests) { unsubAdminRequests(); unsubAdminRequests = null; }
   if (unsubAdminReports) { unsubAdminReports(); unsubAdminReports = null; }
+  if (unsubAdminContacts) { unsubAdminContacts(); unsubAdminContacts = null; }
   if (unsubMyTech) { unsubMyTech(); unsubMyTech = null; }
+  if (unsubMyContact) { unsubMyContact(); unsubMyContact = null; }
   if (unsubMyNotifications) { unsubMyNotifications(); unsubMyNotifications = null; }
   if (unsubMyNotificationsByPhone) { unsubMyNotificationsByPhone(); unsubMyNotificationsByPhone = null; }
   if (unsubActiveTechs) { unsubActiveTechs(); unsubActiveTechs = null; }
   if (unsubMyRequests) { unsubMyRequests(); unsubMyRequests = null; }
   S.admin.requests = [];
   S.admin.reports = [];
-  S.admin.reviewsWithEmail = [];
-  S.activeTechs = [];
-  S.myTech = { doc: null, loading: true, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false };
+  S.admin.contacts = {};
+  S.admin.privateReviews = [];
+  S.contact = { techId: null, phone: "", loading: false, error: false };
+  S.finish = { confirmingId: null, busy: false };
+  S.myTech = { doc: null, loading: true, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false };
   S.myRequests = { list: [], loading: true };
   S.report = { open: false, techId: null, techName: null, selectedReasons: [], submitting: false, menuOpenForId: null };
 }
 
+// Ver técnicos, perfiles y reseñas no pide cuenta; estas páginas sí.
+const LOGIN_REASONS = {
+  signup: "Inicia sesión o crea tu cuenta para registrarte como técnico.",
+  myservices: "Inicia sesión para ver tus servicios y dejar reseñas.",
+  admin: "Inicia sesión con tu cuenta de administrador.",
+};
+
+function askLogin(reason, returnTo) {
+  S.auth.reason = reason;
+  S.auth.returnTo = returnTo;
+  S.auth.backTo = S.page === "login" ? S.auth.backTo : S.page;
+  S.auth.error = "";
+  S.auth.signingIn = false;
+  S.auth.emailBusy = false;
+  S.report.menuOpenForId = null;
+  S.ui.mobileMenuOpen = false;
+  S.page = "login";
+  renderApp();
+  window.scrollTo({ top: 0 });
+}
+
 function nav(target, id) {
+  if (!S.auth.user && LOGIN_REASONS[target]) {
+    askLogin(LOGIN_REASONS[target], target);
+    return;
+  }
   if (id !== undefined && id !== null) S.eid = id;
-  if (target === "eval") S.request = { selectedJob: null };
+  if (target === "eval") {
+    S.request = { selectedJob: null, description: "" };
+    loadContact(S.eid);
+  }
   if (target === "profile") {
     S.profile.selJob = null;
     if (id) fetchProfileReviews(id);
   }
   if (target === "signup") { S.signup.tab = "editar"; S.myTech.saved = false; S.myTech.editSection = null; }
-  if (target === "myservices") S.reviewForm.openRequestId = null;
+  if (target === "myservices") { S.reviewForm.openRequestId = null; S.finish.confirmingId = null; }
   if (target === "admin") S.admin.rejectingId = null;
   S.report.menuOpenForId = null;
   S.ui.mobileMenuOpen = false;
@@ -207,12 +247,60 @@ function nav(target, id) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+// ─── CONTACTO DEL TÉCNICO ────────────────────────────────────────────────────────
+// El teléfono vive en "contactos_tecnicos", aparte de la ficha pública, y las reglas
+// solo lo entregan a quien inició sesión. Se carga al abrir la solicitud para que el
+// toque en el botón pueda abrir WhatsApp de inmediato (Safari bloquea si se espera).
+async function loadContact(techId) {
+  if (!S.auth.user || !techId) return;
+  S.contact = { techId, phone: "", loading: true, error: false };
+  let phone = "";
+  try {
+    const snap = await getDoc(doc(db, "contactos_tecnicos", techId));
+    if (snap.exists()) phone = snap.data().phone || "";
+  } catch (err) {
+    console.error("Error leyendo contacto del técnico:", err);
+  }
+  if (S.contact.techId !== techId) return;
+  if (!phone) phone = allTechnicians().find(t => t.id === techId)?.phone || "";
+  S.contact = { techId, phone, loading: false, error: !phone };
+  renderApp();
+}
+
 // ─── RESEÑAS ─────────────────────────────────────────────────────────────────────
+// Las reseñas las ve cualquiera: solo se publica el primer nombre y una inicial.
+function publicName(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Cliente";
+  return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
+// Abre el servicio del enlace "?resena=..." cuando ya se cargaron las solicitudes.
+function openReviewLink() {
+  const r = S.myRequests.list.find(x => x.id === S.reviewLink);
+  if (r && r.status === "completado" && !r.reviewed) S.reviewForm.openRequestId = r.id;
+  if (r) clearReviewLink();
+}
+
+function clearReviewLink() {
+  if (!S.reviewLink) return;
+  S.reviewLink = null;
+  history.replaceState(null, "", location.pathname);
+}
+
+function buildReviewLink(n) {
+  const first = (n.clientName || "").trim().split(/\s+/)[0];
+  const text = `Hola${first ? " " + first : ""}, gracias por tu confianza. ¿Me ayudas con una reseña de mi trabajo en TUCADI? Entra aquí con la misma cuenta con la que me contactaste: ${location.origin}/?resena=${n.id}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 async function fetchProfileReviews(techId) {
   S.profileReviews = { techId, list: [], loading: true };
   renderApp();
   try {
-    const snap = await getDocs(query(collection(db, "resenas"), where("technicianId", "==", techId)));
+    const filters = [where("technicianId", "==", techId)];
+    if (!S.auth.user) filters.push(where("publico", "==", true));
+    const snap = await getDocs(query(collection(db, "resenas"), ...filters));
     const list = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt));
@@ -225,6 +313,24 @@ async function fetchProfileReviews(techId) {
     S.profileReviews = { techId, list: [], loading: false };
     renderApp();
   }
+}
+
+async function finishService(requestId) {
+  S.finish.busy = true;
+  renderApp();
+  try {
+    await updateDoc(doc(db, "solicitudes_clientes", requestId), {
+      status: "completado",
+      completedAt: serverTimestamp(),
+      completedBy: "cliente",
+    });
+    S.reviewForm.openRequestId = requestId;
+  } catch (err) {
+    console.error("Error marcando servicio como terminado:", err);
+    alert("No se pudo marcar como terminado. Intenta de nuevo.");
+  }
+  S.finish = { confirmingId: null, busy: false };
+  renderApp();
 }
 
 async function submitReview(techId, requestId, rating, comment) {
@@ -250,8 +356,9 @@ async function submitReview(techId, requestId, rating, comment) {
         requestId,
         rating,
         comment: comment || "",
-        clientName: user.displayName || "Cliente",
+        clientName: publicName(user.displayName),
         clientUid: user.uid,
+        publico: true,
         createdAt: serverTimestamp(),
       });
       tx.update(requestRef, { reviewed: true });
@@ -373,35 +480,92 @@ async function submitReport() {
   }
 }
 
-// ─── LIMPIEZA DE CORREOS ANTIGUOS (solo administradores) ─────────────────────────
-// Antes, las reseñas y las fichas activas guardaban el correo de la persona, y
-// cualquier usuario con cuenta podía leerlo. Ya no se guarda; esto borra los viejos.
-async function loadReviewsWithEmail() {
+// ─── ABRIR DIRECTORIO (solo administradores) ─────────────────────────────────────
+// Las fichas y reseñas anteriores guardan teléfonos, correos y nombres completos.
+// Quien no tiene cuenta solo recibe documentos con "publico: true"; esto pasa el
+// teléfono a "contactos_tecnicos", borra lo privado y marca cada documento.
+function publishTech(batch, id, phone, extra) {
+  if (phone) batch.set(doc(db, "contactos_tecnicos", id), { phone });
+  batch.update(doc(db, "tecnicos", id), {
+    ...extra,
+    publico: true,
+    phone: deleteField(),
+    submittedByEmail: deleteField(),
+  });
+}
+
+async function loadPrivateReviews() {
   try {
     const snap = await getDocs(collection(db, "resenas"));
-    S.admin.reviewsWithEmail = snap.docs.filter(d => d.data().clientEmail != null).map(d => d.id);
+    S.admin.privateReviews = snap.docs
+      .filter(d => d.data().publico !== true)
+      .map(d => ({ id: d.id, clientName: d.data().clientName }));
     renderApp();
   } catch (err) {
-    console.error("Error buscando correos en reseñas:", err);
+    console.error("Error buscando reseñas sin publicar:", err);
   }
 }
 
-async function removePublicEmails() {
-  if (S.admin.cleaningEmails) return;
-  S.admin.cleaningEmails = true;
+async function openDirectory() {
+  if (S.admin.publishing) return;
+  S.admin.publishing = true;
   renderApp();
   try {
     await Promise.all([
-      ...S.activeTechs.filter(t => t.hasPublicEmail).map(t => updateDoc(doc(db, "tecnicos", t.id), { submittedByEmail: deleteField() })),
-      ...S.admin.reviewsWithEmail.map(id => updateDoc(doc(db, "resenas", id), { clientEmail: deleteField() })),
+      ...S.activeTechs.filter(t => !t.isPublic).map(t => {
+        const batch = writeBatch(db);
+        publishTech(batch, t.id, t.phone);
+        return batch.commit();
+      }),
+      ...S.admin.privateReviews.map(r => updateDoc(doc(db, "resenas", r.id), {
+        publico: true,
+        clientName: publicName(r.clientName),
+        clientEmail: deleteField(),
+      })),
     ]);
   } catch (err) {
-    console.error("Error borrando correos visibles:", err);
-    alert("No se pudieron borrar todos los correos: " + (err.message || err.code || "error desconocido"));
+    console.error("Error abriendo el directorio:", err);
+    alert("No se pudo abrir todo el directorio: " + (err.message || err.code || "error desconocido"));
   }
-  S.admin.cleaningEmails = false;
-  await loadReviewsWithEmail();
+  S.admin.publishing = false;
+  await loadPrivateReviews();
   renderApp();
+}
+
+// Borra la ficha y, si ya está separado, también su teléfono.
+function deleteTech(id, hasContact) {
+  const batch = writeBatch(db);
+  if (hasContact) batch.delete(doc(db, "contactos_tecnicos", id));
+  batch.delete(doc(db, "tecnicos", id));
+  return batch.commit();
+}
+
+// ─── DIRECTORIO ──────────────────────────────────────────────────────────────────
+function listenDirectory(user) {
+  if (unsubActiveTechs) unsubActiveTechs();
+  S.directory = { loading: true, error: false };
+  // Las reglas exigen que la consulta sin cuenta pida solo fichas públicas.
+  const activeQ = query(collection(db, "tecnicos"), user ? where("status", "==", "activo") : where("publico", "==", true));
+  unsubActiveTechs = onSnapshot(activeQ, (snap) => {
+    S.activeTechs = snap.docs.map(d => mapFirestoreTechToDisplayTech(d.id, d.data()));
+    S.directory = { loading: false, error: false };
+    if (S.page !== "login") renderApp(); // no borrar lo que se escribe en el acceso
+  }, (err) => {
+    console.error("Error leyendo directorio de técnicos:", err);
+    S.activeTechs = [];
+    S.directory = { loading: false, error: true };
+    if (S.page !== "login") renderApp();
+  });
+}
+
+function DirectoryEmptyHTML(emptyText) {
+  if (S.directory.loading) return `<p>Cargando técnicos…</p>`;
+  if (S.directory.error) {
+    return S.auth.user
+      ? `<p>No pudimos cargar a los técnicos. Revisa tu conexión y vuelve a abrir la página.</p>`
+      : `<p style="margin-bottom:14px">No pudimos mostrar a los técnicos sin cuenta. Inicia sesión para verlos.</p><button class="btn btn-navy" data-login>Iniciar sesión</button>`;
+  }
+  return `<p>${emptyText}</p>`;
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -409,9 +573,24 @@ onAuthStateChanged(auth, (user) => {
   S.auth.user = user;
   S.auth.loading = false;
   S.auth.signingIn = false;
-  renderApp();
+  S.auth.emailBusy = false;
+  listenDirectory(user);
 
-  if (!user) return;
+  if (!user) {
+    if (S.reviewLink) askLogin("Inicia sesión con la cuenta que usaste para contactar al técnico y deja tu reseña.", "myservices");
+    else if (LOGIN_REASONS[S.page]) nav("home");
+    else renderApp();
+    return;
+  }
+
+  if (S.reviewLink) {
+    S.page = "myservices";
+  } else if (S.page === "login") {
+    // Vuelve a donde estaba, sin perder lo que ya escribió en la solicitud.
+    S.page = S.auth.returnTo || "home";
+  }
+  if (S.page === "eval") loadContact(S.eid);
+  renderApp();
 
   // Perfil de técnico propio (si ya se registró alguna vez).
   const myQ = query(collection(db, "tecnicos"), where("submittedBy", "==", user.uid), limit(1));
@@ -419,6 +598,14 @@ onAuthStateChanged(auth, (user) => {
     S.myTech.doc = snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
     S.myTech.loading = false;
     renderApp();
+
+    if (unsubMyContact) { unsubMyContact(); unsubMyContact = null; }
+    if (S.myTech.doc && S.myTech.doc.publico) {
+      unsubMyContact = onSnapshot(doc(db, "contactos_tecnicos", S.myTech.doc.id), (snap) => {
+        S.myTech.contactPhone = snap.exists() ? snap.data().phone : null;
+        renderApp();
+      }, (err) => console.error("Error leyendo tu teléfono:", err));
+    }
 
     // Si el técnico está activo, escucha sus notificaciones de clientes.
     // Se combinan dos consultas (por technicianId y por teléfono) para no perder
@@ -473,14 +660,13 @@ onAuthStateChanged(auth, (user) => {
     }, (err) => console.error("Error leyendo reportes de técnicos:", err));
   }
 
-  if (isAdmin(user)) loadReviewsWithEmail();
-
-  // Directorio público: técnicos reales aprobados (visible para cualquier usuario logueado).
-  const activeQ = query(collection(db, "tecnicos"), where("status", "==", "activo"));
-  unsubActiveTechs = onSnapshot(activeQ, (snap) => {
-    S.activeTechs = snap.docs.map(d => mapFirestoreTechToDisplayTech(d.id, d.data()));
-    renderApp();
-  }, (err) => console.error("Error leyendo directorio de técnicos:", err));
+  if (isAdmin(user)) {
+    loadPrivateReviews();
+    unsubAdminContacts = onSnapshot(collection(db, "contactos_tecnicos"), (snap) => {
+      S.admin.contacts = Object.fromEntries(snap.docs.map(d => [d.id, d.data().phone]));
+      renderApp();
+    }, (err) => console.error("Error leyendo teléfonos de técnicos:", err));
+  }
 
   // Mis servicios: solicitudes que ESTE usuario ha hecho como cliente.
   const myReqQ = query(collection(db, "solicitudes_clientes"), where("clientUid", "==", user.uid));
@@ -491,6 +677,7 @@ onAuthStateChanged(auth, (user) => {
         .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt)),
       loading: false,
     };
+    if (S.reviewLink) openReviewLink();
     renderApp();
   }, (err) => { console.error("Error leyendo mis servicios:", err); S.myRequests.loading = false; renderApp(); });
 });
@@ -502,6 +689,7 @@ function LoginGateHTML() {
     <div class="login-card">
       <div class="login-logo">TUCA<span>DI</span></div>
       <p style="font-size:13px;color:var(--muted);margin-bottom:20px">Técnicos locales de confianza · Hermosillo</p>
+      ${S.auth.reason ? `<p style="font-size:14px;color:var(--mid);margin-bottom:18px;line-height:1.6">${esc(S.auth.reason)}</p>` : ""}
 
       <div class="auth-toggle">
         <button type="button" class="auth-toggle-btn ${mode === "signin" ? "active" : ""}" data-auth-mode="signin">Iniciar sesión</button>
@@ -524,6 +712,7 @@ function LoginGateHTML() {
         ${GOOGLE_SVG} ${S.auth.signingIn ? "Conectando..." : "Continuar con Google"}
       </button>
       <p style="font-size:11px;color:var(--muted);margin-top:18px">Al continuar aceptas usar tu cuenta solo para identificarte en TUCADI.</p>
+      <button type="button" class="btn btn-ghost" style="margin-top:10px;font-size:13px" data-login-back>← Volver sin iniciar sesión</button>
     </div>
   </div>`;
 }
@@ -551,7 +740,7 @@ function NavHTML() {
           </div>
           <button id="signOutBtn">Cerrar sesión</button>
         </div>` : ""}
-    </div>` : "";
+    </div>` : `<button class="nlink nlogin" data-login>Entrar</button>`;
 
   const profileLabel = S.myTech.doc ? "Mi perfil" : "Soy técnico";
   const isActiveTech = S.myTech.doc && S.myTech.doc.status === "activo";
@@ -713,7 +902,7 @@ function HomeHTML() {
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
           ${S.activeTechs.length > 0
             ? S.activeTechs.slice(0, 3).map(t => TechCardHTML(t)).join("")
-            : `<div class="card-flat" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:13px;grid-column:1/-1">Todavía no hay técnicos activos en la plataforma. ¡Sé el primero en registrarte!</div>`
+            : `<div class="card-flat" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:13px;grid-column:1/-1">${DirectoryEmptyHTML("Todavía no hay técnicos activos en la plataforma. ¡Sé el primero en registrarte!")}</div>`
           }
         </div>
       </div>
@@ -745,10 +934,10 @@ function HomeHTML() {
 function HowHTML() {
   const steps = [
     { n: "01", t: "Busca y elige un técnico", b: "Explora perfiles, lee reseñas reales y compara lo que ofrece cada técnico." },
-    { n: "02", t: "Solicita una evaluación", b: "Cuéntale qué está pasando. TUCADI arma un mensaje con el resumen y lo abre directo en WhatsApp." },
+    { n: "02", t: "Solicita una evaluación", b: "Cuéntale qué está pasando y crea tu cuenta al enviarla. TUCADI arma un mensaje con el resumen y lo abre directo en WhatsApp." },
     { n: "03", t: "Recibe tu cotización", b: "El técnico te contacta, evalúa el problema y te dice el precio. Tú decides si aceptar." },
     { n: "04", t: "Se realiza el trabajo", b: "Coordinan la fecha, forma de pago y detalles directo entre ustedes — por ahora fuera de la app." },
-    { n: "05", t: "Cuéntanos cómo te fue", b: "Estamos en fase de prueba: tu opinión sobre el técnico y el proceso nos ayuda a decidir qué construir después." },
+    { n: "05", t: "Deja tu reseña", b: "Cuando termine el trabajo, tú o el técnico lo marcan como terminado y cuentas cómo te fue. Así otros clientes eligen mejor." },
   ];
   const techBullets = [
     "Tú defines tus precios y tiempos, siempre.",
@@ -822,7 +1011,7 @@ function TechResultsHTML() {
     return `
       <div style="text-align:center;padding:60px 0;color:var(--muted)">
         <div style="font-size:40px;margin-bottom:12px">🔍</div>
-        <p>${noneAtAll ? "Todavía no hay técnicos registrados en TUCADI." : "No se encontraron técnicos con esos filtros."}</p>
+        ${noneAtAll ? DirectoryEmptyHTML("Todavía no hay técnicos registrados en TUCADI.") : "<p>No se encontraron técnicos con esos filtros.</p>"}
         ${noneAtAll ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-filter-clear>Limpiar filtros</button>`}
       </div>`;
   }
@@ -846,7 +1035,7 @@ function ListHTML() {
           <span style="font-size:13px;color:var(--muted)">· Hermosillo</span>
         </div>
         <h1 style="font-family:var(--fd);font-size:clamp(25px,5vw,32px);font-weight:700;color:var(--navy);margin-bottom:4px">Técnicos disponibles</h1>
-        <p style="font-size:13px;color:var(--mid)">${all.length} técnicos</p>
+        <p style="font-size:13px;color:var(--mid)">${all.length > 0 ? `${all.length} técnico${all.length !== 1 ? "s" : ""}` : "&nbsp;"}</p>
       </div>
     </div>
 
@@ -889,11 +1078,27 @@ function ListHTML() {
   </div>`;
 }
 
+function TechMissingHTML() {
+  return `
+  <div style="padding:60px 16px;text-align:center;color:var(--muted)">
+    ${DirectoryEmptyHTML("Este técnico ya no está disponible.")}
+    ${S.directory.loading ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-nav="list">Ver técnicos</button>`}
+  </div>`;
+}
+
 // ─── SOLICITAR ────────────────────────────────────────────────────────────────
 function RequestHTML() {
   const tech = allTechnicians().find(t => t.id === S.eid);
-  if (!tech) return "";
-  const selectedJob = tech.jobs.find(j => j.id === S.request.selectedJob) || null;
+  if (!tech) return TechMissingHTML();
+  const contactReady = S.contact.techId === tech.id && !!S.contact.phone;
+  const contactFailed = S.contact.techId === tech.id && S.contact.error;
+  const sendButton = !S.auth.user ? `
+        <button class="btn btn-wa-lg" data-login-to-request>${WA_SVG} Enviar por WhatsApp</button>
+        <p style="font-size:12px;color:var(--mid);text-align:center;margin-top:12px">Para enviarla te pediremos iniciar sesión o crear tu cuenta. Lo que escribiste no se pierde.</p>`
+    : contactFailed ? `
+        <div class="alert al-warn" style="margin-bottom:12px">No pudimos cargar el WhatsApp de este técnico.</div>
+        <button class="btn btn-outline full" data-retry-contact="${tech.id}">Intentar de nuevo</button>` : `
+        <button class="btn btn-wa-lg" aria-disabled="${!contactReady}" ${contactReady ? "" : "disabled"} data-wa-contact="${tech.id}">${WA_SVG} ${contactReady ? "Contactar por WhatsApp" : "Cargando contacto…"}</button>`;
 
   return `
   <div>
@@ -935,9 +1140,9 @@ function RequestHTML() {
         <p style="font-size:11px;color:var(--muted);margin-top:-12px;margin-bottom:20px">Precio de referencia del técnico. Lo confirman entre ustedes por WhatsApp.</p>` : ""}
 
         <label class="lbl">Describe el problema (opcional, pero ayuda)</label>
-        <textarea class="inp" id="reqDesc" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:20px"></textarea>
+        <textarea class="inp" id="reqDesc" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:20px">${esc(S.request.description)}</textarea>
 
-        <button class="btn btn-wa-lg" data-wa-contact="${tech.id}">${WA_SVG} Contactar por WhatsApp</button>
+        ${sendButton}
         <p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico.</p>
       </div>
     </div>
@@ -947,7 +1152,7 @@ function RequestHTML() {
 // ─── PROFILE PAGE ────────────────────────────────────────────────────────────────
 function ProfileHTML() {
   const tech = allTechnicians().find(t => t.id === S.eid);
-  if (!tech) return "";
+  if (!tech) return TechMissingHTML();
   const reviews = [];
   const selJob = S.profile.selJob;
   const expLabel = tech.experienceYears ? `${tech.experienceYears} años exp.` : (tech.experienceLabel || "Nuevo en TUCADI");
@@ -1015,7 +1220,7 @@ function ProfileHTML() {
 
   const reviewsBlock = `
     <h2 style="font-family:var(--fd);font-size:19px;font-weight:600;color:var(--navy);margin-bottom:14px">Reseñas ${tech.reviewCount > 0 ? `(${tech.reviewCount})` : ""}</h2>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Solo clientes con un servicio marcado como terminado por este técnico pueden dejar reseña — revisa "Mis servicios" en tu perfil.</p>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Solo quien contactó a este técnico por TUCADI y tiene el servicio marcado como terminado puede dejar reseña, desde "Mis servicios".</p>
     ${reviewsListBlock}`;
 
   return `
@@ -1161,7 +1366,7 @@ function RegistrationFormHTML(existing) {
 
       <div><label class="lbl">Cuéntanos sobre tu trabajo</label><textarea class="inp" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces..." name="description">${esc(d.description || "")}</textarea></div>
       <button type="submit" class="btn btn-navy full" style="padding:14px;font-size:15px">${d.status === "activo" ? "Guardar cambios" : d.status === "rechazado" ? "Reenviar solicitud →" : "Enviar solicitud →"}</button>
-      ${d.status !== "activo" ? `<p style="font-size:12px;color:var(--muted);text-align:center">Registro gratuito. Te contactamos para activar tu perfil.</p>` : ""}
+      ${d.status !== "activo" ? `<p style="font-size:12px;color:var(--muted);text-align:center">Registro gratuito. Te contactamos para activar tu perfil. Cualquiera podrá ver tu perfil y tus reseñas; tu teléfono, solo quien tenga cuenta.</p>` : ""}
       ${S.myTech.saved ? `<p style="font-size:13px;color:var(--green);text-align:center;font-weight:600">✓ Cambios guardados</p>` : ""}
     </div>
   </form>`;
@@ -1202,8 +1407,12 @@ function NotificationsHTML() {
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${isOpen ? `<button class="btn btn-outline" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|en_proceso">Marcar en proceso</button>` : ""}
           ${(isOpen || isInProgress) ? `<button class="btn btn-navy" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|completado">✓ Marcar como terminado</button>` : ""}
-          ${isDone ? `<span style="font-size:12px;color:var(--green);font-weight:600">✓ Servicio terminado — el cliente ya puede dejar su reseña</span>` : ""}
         </div>
+        ${isDone && n.reviewed ? `<p style="font-size:12px;color:var(--green);font-weight:600">✓ Servicio terminado. El cliente ya dejó su reseña.</p>` : ""}
+        ${isDone && !n.reviewed ? `
+          <p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">✓ ${n.completedBy === "cliente" ? "El cliente marcó el servicio como terminado." : "Servicio terminado."} Pídele su reseña: ayuda a que más clientes te elijan.</p>
+          <a class="btn btn-wa" style="font-size:13px;padding:9px 14px" href="${esc(buildReviewLink(n))}" target="_blank" rel="noopener">${WA_SVG} Pedir reseña por WhatsApp</a>
+          <p style="font-size:11px;color:var(--muted);margin-top:8px">WhatsApp te pedirá elegir el chat de ${esc(n.clientName || "tu cliente")}.</p>` : ""}
       </div>`;
     }).join("")}
   </div>`;
@@ -1237,7 +1446,16 @@ function MyServiceCardHTML(r) {
       </div>` : `
       <button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-toggle-review-form="${r.id}">✎ Dejar una reseña</button>`)
     : (r.status !== "completado" ? `
-      <p style="font-size:12px;color:var(--muted);margin-top:10px">Podrás dejar tu reseña cuando el técnico marque el servicio como terminado.</p>` : "");
+      ${S.finish.confirmingId === r.id ? `
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+        <p style="font-size:13px;color:var(--navy);font-weight:600;margin-bottom:10px">¿El técnico ya terminó el trabajo? No podrás deshacerlo.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.finish.busy ? "disabled" : ""} data-confirm-finish="${r.id}">${S.finish.busy ? "Guardando..." : "Sí, ya terminó"}</button>
+          <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-finish>Todavía no</button>
+        </div>
+      </div>` : `
+      <div><button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-ask-finish="${r.id}">✓ El trabajo ya terminó</button></div>
+      <p style="font-size:12px;color:var(--muted);margin-top:8px">Al marcarlo podrás dejar tu reseña.</p>`}` : "");
 
   return `
   <div class="req-card">
@@ -1266,6 +1484,7 @@ function MyServicesHTML() {
     </div>
     <div style="padding:20px 16px 56px">
       <div class="con" style="max-width:640px">
+        ${S.reviewLink && !S.myRequests.loading ? `<div class="alert al-warn" style="margin-bottom:16px">No encontramos ese servicio en esta cuenta. Cierra sesión y entra con la cuenta que usaste para contactar al técnico.</div>` : ""}
         ${S.myRequests.loading ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">Cargando…</div>`
           : list.length === 0 ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">Aún no has solicitado ningún servicio. Ve a "Técnicos" para empezar.</div>`
           : list.map(r => MyServiceCardHTML(r)).join("")
@@ -1283,6 +1502,7 @@ function initialsOf(name) {
 function MyProfileViewHTML(tech) {
   const editing = S.myTech.editSection;
   const initials = initialsOf(tech.name);
+  const phone = tech.phone || S.myTech.contactPhone || "";
 
   // ── Encabezado: nombre / negocio / teléfono / experiencia ──
   const infoBlock = editing === "info" ? `
@@ -1290,7 +1510,7 @@ function MyProfileViewHTML(tech) {
       <div style="display:flex;flex-direction:column;gap:14px">
         <div><label class="lbl">Nombre completo *</label><input class="inp" required name="name" value="${esc(tech.name || "")}"></div>
         <div><label class="lbl">Nombre del negocio</label><input class="inp" name="business" value="${esc(tech.business || "")}"></div>
-        <div><label class="lbl">WhatsApp / Teléfono *</label><input class="inp" required type="tel" name="phone" value="${esc(tech.phone || "")}"></div>
+        <div><label class="lbl">WhatsApp / Teléfono *</label><input class="inp" required type="tel" name="phone" value="${esc(phone)}"></div>
         <div>
           <label class="lbl">Años de experiencia *</label>
           <select class="sel" required name="experience">
@@ -1316,7 +1536,7 @@ function MyProfileViewHTML(tech) {
           </div>
         </div>
       </div>
-      <div style="margin-top:12px;font-size:13px;color:var(--mid)">📞 ${esc(tech.phone || "—")}</div>
+      <div style="margin-top:12px;font-size:13px;color:var(--mid)">📞 ${esc(phone || "—")} <span style="color:var(--muted)">· solo lo ve quien tiene cuenta</span></div>
     </div>`;
 
   // ── Servicios ──
@@ -1560,7 +1780,7 @@ function AdminActiveTechCardHTML(t) {
       </div>
       <span class="status-pill sp-activo">Activo</span>
     </div>
-    <div style="font-size:13px;color:var(--mid);margin-bottom:6px">📞 ${esc(t.phone || "—")} · ${esc(t.experienceLabel || "—")}</div>
+    <div style="font-size:13px;color:var(--mid);margin-bottom:6px">📞 ${esc(S.admin.contacts[t.id] || t.phone || "—")} · ${esc(t.experienceLabel || "—")}</div>
     <div style="margin-bottom:6px">${(t.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ")}</div>
     <div style="margin-bottom:12px">${(t.zones || []).map(z => `<span class="zone-chip">${esc(z)}</span>`).join("")}</div>
 
@@ -1618,7 +1838,7 @@ function ReportModalHTML() {
 function AdminHTML() {
   const reqs = S.admin.requests;
   const activeTechs = S.activeTechs;
-  const visibleEmails = activeTechs.filter(t => t.hasPublicEmail).length + S.admin.reviewsWithEmail.length;
+  const unpublished = activeTechs.filter(t => !t.isPublic).length + S.admin.privateReviews.length;
   return `
   <div>
     <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
@@ -1630,10 +1850,10 @@ function AdminHTML() {
 
     <div style="padding:20px 16px 56px">
       <div class="con" style="max-width:760px">
-        ${visibleEmails > 0 ? `
+        ${unpublished > 0 ? `
         <div class="alert al-warn" style="margin-bottom:20px">
-          <p style="margin-bottom:10px">Hay ${visibleEmails} correo${visibleEmails !== 1 ? "s" : ""} de técnicos o clientes que otros usuarios podrían leer. Bórralos de las fichas y reseñas; sus cuentas no cambian.</p>
-          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.admin.cleaningEmails ? "disabled" : ""} data-remove-public-emails>${S.admin.cleaningEmails ? "Borrando..." : "Borrar correos visibles"}</button>
+          <p style="margin-bottom:10px">Faltan ${unpublished} ficha${unpublished !== 1 ? "s" : ""} o reseña${unpublished !== 1 ? "s" : ""} por abrir a quien no tiene cuenta. Al abrirlas se borran los correos, los teléfonos quedan solo para personas con cuenta y los clientes aparecen con su nombre y una inicial.</p>
+          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.admin.publishing ? "disabled" : ""} data-open-directory>${S.admin.publishing ? "Abriendo..." : "Abrir directorio"}</button>
         </div>` : ""}
         <div class="tab-row" style="margin-bottom:20px">
           <button class="tab-btn ${S.admin.tab === "solicitudes" ? "active" : ""}" data-admin-tab="solicitudes">
@@ -1687,7 +1907,7 @@ function renderApp() {
     return;
   }
 
-  if (!S.auth.user) {
+  if (S.page === "login") {
     root.innerHTML = LoginGateHTML();
     const btn = document.getElementById("googleSignInBtn");
     if (btn) btn.addEventListener("click", doGoogleSignIn);
@@ -1747,8 +1967,53 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  if (e.target.closest("[data-login]")) {
+    askLogin("", S.page);
+    return;
+  }
+
+  if (e.target.closest("[data-login-back]")) {
+    clearReviewLink();
+    S.page = S.auth.backTo || "home";
+    renderApp();
+    window.scrollTo({ top: 0 });
+    return;
+  }
+
+  if (e.target.closest("[data-login-to-request]")) {
+    askLogin("Inicia sesión o crea tu cuenta para enviar tu solicitud. Ya guardamos lo que escribiste.", "eval");
+    return;
+  }
+
+  const retryContactEl = e.target.closest("[data-retry-contact]");
+  if (retryContactEl) {
+    loadContact(retryContactEl.getAttribute("data-retry-contact"));
+    renderApp();
+    return;
+  }
+
+  const askFinishEl = e.target.closest("[data-ask-finish]");
+  if (askFinishEl) {
+    S.finish.confirmingId = askFinishEl.getAttribute("data-ask-finish");
+    renderApp();
+    return;
+  }
+
+  if (e.target.closest("[data-cancel-finish]")) {
+    S.finish.confirmingId = null;
+    renderApp();
+    return;
+  }
+
+  const confirmFinishEl = e.target.closest("[data-confirm-finish]");
+  if (confirmFinishEl) {
+    finishService(confirmFinishEl.getAttribute("data-confirm-finish"));
+    return;
+  }
+
   const navEl = e.target.closest("[data-nav]");
   if (navEl) {
+    clearReviewLink();
     const target = navEl.getAttribute("data-nav");
     const idAttr = navEl.getAttribute("data-id");
     nav(target, idAttr || null);
@@ -1797,17 +2062,18 @@ document.addEventListener("click", (e) => {
   if (waContactEl) {
     const techId = waContactEl.getAttribute("data-wa-contact");
     const tech = allTechnicians().find(t => t.id === techId);
-    if (!tech) return;
+    const phone = S.contact.techId === techId ? S.contact.phone : "";
+    if (!tech || !phone) return;
     const job = tech.jobs.find(j => j.id === S.request.selectedJob) || null;
     const desc = document.getElementById("reqDesc")?.value || "";
-    window.open(buildWaLink(tech, job, desc), "_blank", "noopener");
+    window.open(buildWaLink(tech, phone, job, desc), "_blank", "noopener");
 
     // Registra la solicitud para que el técnico la vea en "Mi perfil → Notificaciones"
     // y el cliente en "Mis servicios", con estatus que se actualiza conforme avanza.
     const clientUser = auth.currentUser;
     addDoc(collection(db, "solicitudes_clientes"), {
       technicianId: tech.id,
-      technicianPhone: tech.phone,
+      technicianPhone: phone,
       technicianName: tech.name,
       jobName: job ? job.name : null,
       jobPrice: job ? job.price : null,
@@ -1838,8 +2104,8 @@ document.addEventListener("click", (e) => {
     return;
   }
 
-  if (e.target.closest("[data-remove-public-emails]")) {
-    removePublicEmails();
+  if (e.target.closest("[data-open-directory]")) {
+    openDirectory();
     return;
   }
 
@@ -1847,13 +2113,14 @@ document.addEventListener("click", (e) => {
   if (approveEl) {
     const id = approveEl.getAttribute("data-approve-request");
     approveEl.disabled = true;
-    updateDoc(doc(db, "tecnicos", id), {
+    const batch = writeBatch(db);
+    publishTech(batch, id, S.admin.requests.find(r => r.id === id)?.phone, {
       status: "activo",
-      submittedByEmail: deleteField(), // la ficha activa la ve cualquier usuario
       approvedAt: serverTimestamp(),
       rejectionReason: null,
       nextEligibleDate: null,
-    }).catch(err => { console.error("Error aprobando técnico:", err); alert("No se pudo aprobar: " + (err.message || err.code || "error desconocido")); approveEl.disabled = false; });
+    });
+    batch.commit().catch(err => { console.error("Error aprobando técnico:", err); alert("No se pudo aprobar: " + (err.message || err.code || "error desconocido")); approveEl.disabled = false; });
     return;
   }
 
@@ -1914,7 +2181,7 @@ document.addEventListener("click", (e) => {
   if (confirmDeleteTechEl) {
     const id = confirmDeleteTechEl.getAttribute("data-confirm-delete-tech");
     confirmDeleteTechEl.disabled = true;
-    deleteDoc(doc(db, "tecnicos", id))
+    deleteTech(id, S.activeTechs.some(t => t.id === id && t.isPublic))
       .then(() => { S.admin.deletingId = null; })
       .catch(err => {
         console.error("Error eliminando técnico:", err);
@@ -1934,6 +2201,10 @@ document.addEventListener("click", (e) => {
 
   const openReportEl = e.target.closest("[data-open-report]");
   if (openReportEl) {
+    if (!S.auth.user) {
+      askLogin("Inicia sesión para reportar a este técnico.", "profile");
+      return;
+    }
     const [id, name] = openReportEl.getAttribute("data-open-report").split("|");
     S.report = { open: true, techId: id, techName: name, selectedReasons: [], submitting: false, menuOpenForId: null };
     renderApp();
@@ -2049,7 +2320,7 @@ document.addEventListener("click", (e) => {
   if (confirmDeleteAccountEl) {
     if (!S.myTech.doc) return;
     confirmDeleteAccountEl.disabled = true;
-    deleteDoc(doc(db, "tecnicos", S.myTech.doc.id))
+    deleteTech(S.myTech.doc.id, S.myTech.doc.publico === true)
       .then(() => {
         S.myTech.confirmingDelete = false;
         nav("home");
@@ -2111,6 +2382,7 @@ document.addEventListener("input", (e) => {
     S.list.search = e.target.value;
     updateTechResults();
   }
+  if (e.target.id === "reqDesc") S.request.description = e.target.value;
 });
 
 document.addEventListener("change", (e) => {
@@ -2157,7 +2429,14 @@ document.addEventListener("submit", async (e) => {
 
     if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Guardando..."; }
     try {
-      await updateDoc(doc(db, "tecnicos", techId), payload);
+      // En una ficha pública el teléfono se guarda aparte, en contactos_tecnicos.
+      const batch = writeBatch(db);
+      if (S.myTech.doc.publico && payload.phone) {
+        batch.set(doc(db, "contactos_tecnicos", techId), { phone: payload.phone });
+        delete payload.phone;
+      }
+      batch.update(doc(db, "tecnicos", techId), payload);
+      await batch.commit();
       S.myTech.editSection = null;
       S.myTech.saved = true;
       renderApp();
