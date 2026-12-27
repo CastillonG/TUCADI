@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['ricardo.cruxx@gmail.com', 'angelcastillongg@gmail.com'];
+    }
+
+    function tech(id) {
+      return get(/databases/$(database)/documents/tecnicos/$(id)).data;
+    }
+
+    function job(id) {
+      return get(/databases/$(database)/documents/solicitudes_clientes/$(id)).data;
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function validProfile(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && !d.name.matches('(?s).*[<>"].*')
+        && d.phone is string && d.phone.matches('[0-9+() .-]{7,25}');
+    }
+
+    match /tecnicos/{docId} {
+      function profileFields() {
+        return ['name', 'business', 'phone', 'experience', 'category',
+                'services', 'zones', 'description'];
+      }
+
+      function editsProfile() {
+        return changed().hasOnly(profileFields());
+      }
+
+      function reapplies() {
+        return resource.data.status == 'rechazado'
+          && request.resource.data.status == 'pendiente'
+          && (resource.data.get('nextEligibleDate', null) == null
+              || resource.data.nextEligibleDate <= request.time)
+          && changed().hasOnly(profileFields().concat(
+               ['status', 'rejectionReason', 'nextEligibleDate', 'resubmittedAt']));
+      }
+
+      // La calificación solo cambia junto con una reseña nueva y válida (ver /resenas).
+      function addsOneRating() {
+        let id = request.resource.data.lastReviewId;
+        let path = /databases/$(database)/documents/resenas/$(id);
+        let n = resource.data.get('reviewCount', 0);
+        let expected = resource.data.get('ratingAvg', 0) * n + getAfter(path).data.rating;
+        let actual = request.resource.data.ratingAvg * (n + 1);
+        return changed().hasOnly(['ratingAvg', 'reviewCount', 'lastReviewId'])
+          && !exists(path)
+          && getAfter(path).data.technicianId == docId
+          && getAfter(path).data.clientUid == request.auth.uid
+          && request.resource.data.reviewCount == n + 1
+          && actual > expected - 0.001 && actual < expected + 0.001;
+      }
+
+      allow read: if signedIn() && (resource.data.status == 'activo'
+        || resource.data.submittedBy == request.auth.uid
+        || isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(profileFields().concat(
+             ['status', 'createdAt', 'submittedBy', 'submittedByEmail']))
+        && request.resource.data.status == 'pendiente'
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.submittedByEmail == request.auth.token.email
+        && validProfile(request.resource.data);
+
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.submittedBy == request.auth.uid
+            && (editsProfile() || reapplies())
+            && validProfile(request.resource.data))
+        || (signedIn() && addsOneRating());
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.submittedBy == request.auth.uid);
+    }
+
+    match /solicitudes_clientes/{docId} {
+      allow read: if signedIn() && (resource.data.clientUid == request.auth.uid
+        || isAdmin()
+        || tech(resource.data.technicianId).submittedBy == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.clientUid == request.auth.uid
+        && request.resource.data.status == 'nueva'
+        && request.resource.data.reviewed == false
+        && tech(request.resource.data.technicianId).status == 'activo'
+        && tech(request.resource.data.technicianId).submittedBy != request.auth.uid;
+
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.clientUid == request.auth.uid
+            && resource.data.status == 'completado'
+            && changed().hasOnly(['reviewed'])
+            && request.resource.data.reviewed == true
+            && existsAfter(/databases/$(database)/documents/resenas/$(docId)))
+        || (signedIn()
+            && tech(resource.data.technicianId).submittedBy == request.auth.uid
+            && resource.data.status != 'completado'
+            && changed().hasOnly(['status', 'completedAt'])
+            && request.resource.data.status in ['en_proceso', 'completado']);
+
+      allow delete: if isAdmin();
+    }
+
+    match /resenas/{docId} {
+      allow read: if signedIn();
+
+      // Una reseña por servicio terminado: su id es el de la solicitud, y se guarda
+      // en la misma operación que marca la solicitud y actualiza el promedio.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['technicianId', 'requestId', 'rating',
+             'comment', 'clientName', 'clientUid', 'createdAt'])
+        && request.resource.data.requestId == docId
+        && getAfter(/databases/$(database)/documents/solicitudes_clientes/$(docId)).data.reviewed == true
+        && getAfter(/databases/$(database)/documents/tecnicos/$(request.resource.data.technicianId)).data.lastReviewId == docId
+        && request.resource.data.clientUid == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 2000
+        && job(request.resource.data.requestId).clientUid == request.auth.uid
+        && job(request.resource.data.requestId).technicianId == request.resource.data.technicianId
+        && job(request.resource.data.requestId).status == 'completado'
+        && job(request.resource.data.requestId).reviewed == false;
+
+      allow update, delete: if isAdmin();
+    }
+
+    match /reportes_tecnicos/{docId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.status == 'pendiente';
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
