@@ -1,0 +1,24 @@
+@font-face{font-family:'Fraunces';src:url(/fuentes/fraunces.woff2) format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:'DM Sans';src:url(/fuentes/dm-sans.woff2) format('woff2');font-weight:300 600;font-display:swap}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',system-ui,sans-serif;font-size:16px;line-height:1.7;color:#4a4a4a;background:#fafaf8;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+a{color:#0f2540;text-underline-offset:2px}
+:focus-visible{outline:3px solid #d4860b;outline-offset:2px}
+header,footer{background:#0f2540;color:rgba(255,255,255,.75);padding:16px}
+header a,footer a{color:white}
+.in{max-width:700px;margin:0 auto;width:100%}
+.logo{font-family:'Fraunces',Georgia,serif;font-size:24px;font-weight:700;letter-spacing:-.5px;text-decoration:none;display:inline-block;padding:4px 0}
+.logo span{color:#f5a623}
+main{flex:1;padding:40px 16px 64px;overflow-wrap:break-word}
+h1,h2{font-family:'Fraunces',Georgia,serif;color:#0f2540;line-height:1.2;text-wrap:balance}
+h1{font-size:32px;margin-bottom:8px}
+h2{font-size:20px;margin:32px 0 8px}
+p+p,ul+p{margin-top:12px}
+ul{padding-left:20px;margin-top:8px}
+li{margin-bottom:8px}
+.fecha{font-size:14px;color:#6b6b6b}
+.pendiente{background:#fde68a;color:#1a1a1a;padding:0 4px;border-radius:4px;font-weight:600}
+footer{font-size:14px;padding:24px 16px}
+footer a{margin-right:16px;display:inline-block;padding:8px 0}
+.centro{display:flex;align-items:center;text-align:center}
+.boton{display:inline-block;margin-top:24px;padding:14px 24px;border-radius:12px;background:#d4860b;color:#0f2540;font-weight:600;text-decoration:none}
