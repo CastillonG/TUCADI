@@ -1,0 +1,42 @@
+# Revisa el sitio cada media hora. Si falla, abre un aviso (issue) asignado a
+# CastillonG, y GitHub le manda correo. Cuando se recupera, lo cierra solo.
+name: Vigilar el sitio
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency: vigilar-sitio
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITULO: TUCADI no está funcionando bien
+    steps:
+      - name: Revisar página, código y base de datos
+        run: |
+          revisar() { curl -sS --fail --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors "$@"; }
+          fallas=""
+          revisar https://tucadi.vercel.app/ | grep 'src="/app.js"' >/dev/null || fallas+="- La página no abre."$'\n'
+          revisar https://tucadi.vercel.app/app.js | grep 'renderApp' >/dev/null || fallas+="- El código de la app no carga."$'\n'
+          # La misma consulta que hace la app para mostrar técnicos a quien no tiene cuenta.
+          revisar -o /dev/null -H 'content-type: application/json' \
+            -d '{"structuredQuery":{"from":[{"collectionId":"tecnicos"}],"where":{"fieldFilter":{"field":{"fieldPath":"publico"},"op":"EQUAL","value":{"booleanValue":true}}},"limit":1}}' \
+            'https://firestore.googleapis.com/v1/projects/tucadi/databases/(default)/documents:runQuery' \
+            || fallas+="- La base de datos no muestra a los técnicos sin cuenta. Revisa que las reglas de Firebase sean las más recientes."$'\n'
+
+          abierto=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number --jq '.[0].number // empty')
+          if [ -n "$fallas" ] && [ -z "$abierto" ]; then
+            gh issue create --title "$TITULO" --assignee CastillonG --body "$fallas
+          Si empezó justo después de publicar un cambio: en Vercel abre el proyecto, entra a Deployments, elige la versión anterior y toca Instant Rollback."
+          elif [ -z "$fallas" ] && [ -n "$abierto" ]; then
+            gh issue close "$abierto" --comment "El sitio volvió a funcionar."
+          fi
