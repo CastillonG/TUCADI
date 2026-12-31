@@ -29,11 +29,22 @@ service cloud.firestore {
         && !d.name.matches('(?s).*[<>"].*')
         && (!('phone' in d) || validPhone(d.phone))
         && shortText(d, 'business', 100) && shortText(d, 'description', 2000)
-        && d.get('services', []).size() <= 10 && d.get('zones', []).size() <= 20;
+        && shortText(d, 'experience', 100) && shortText(d, 'category', 100)
+        && shortList(d, 'services', 10) && shortList(d, 'zones', 20);
     }
 
     function shortText(d, field, max) {
       return d.get(field, '') is string && d.get(field, '').size() <= max;
+    }
+
+    function shortList(d, field, max) {
+      return d.get(field, []) is list && d.get(field, []).size() <= max
+        && d.get(field, []).join(',').size() <= 2000;
+    }
+
+    // Igual que shortText, pero el campo también puede venir vacío (null).
+    function optionalText(d, field, max) {
+      return d.get(field, null) == null || shortText(d, field, max);
     }
 
     function validPhone(p) {
@@ -88,14 +99,17 @@ service cloud.firestore {
             || isAdmin()));
 
       // El id es el de la cuenta: un solo registro por persona.
-      allow create: if signedIn() && docId == request.auth.uid
+      // Un administrador puede volver a crear fichas al recuperar un respaldo.
+      allow create: if (isAdmin() && safeIfPublic())
+        || (signedIn() && docId == request.auth.uid
         && request.resource.data.keys().hasOnly(profileFields().concat(
              ['status', 'createdAt', 'submittedBy', 'submittedByEmail']))
         && request.resource.data.status == 'pendiente'
         && request.resource.data.submittedBy == request.auth.uid
         && request.resource.data.submittedByEmail == request.auth.token.email
+        && request.resource.data.createdAt == request.time
         && 'phone' in request.resource.data
-        && validProfile(request.resource.data);
+        && validProfile(request.resource.data));
 
       allow update: if safeIfPublic() && (isAdmin()
         || (signedIn() && resource.data.submittedBy == request.auth.uid
@@ -139,8 +153,14 @@ service cloud.firestore {
         || isAdmin()
         || tech(resource.data.technicianId).submittedBy == request.auth.uid);
 
-      allow create: if signedIn()
+      allow create: if isAdmin() || (signedIn()
         && request.resource.data.clientUid == request.auth.uid
+        && request.resource.data.clientEmail == request.auth.token.get('email', '')
+        && request.resource.data.createdAt == request.time
+        && optionalText(request.resource.data, 'technicianName', 100)
+        && optionalText(request.resource.data, 'technicianPhone', 25)
+        && optionalText(request.resource.data, 'jobName', 200)
+        && (request.resource.data.get('jobPrice', null) == null || request.resource.data.jobPrice is number)
         && request.resource.data.status == 'nueva'
         && request.resource.data.reviewed == false
         && request.resource.data.keys().hasOnly(['technicianId', 'technicianPhone',
@@ -149,7 +169,7 @@ service cloud.firestore {
         && shortText(request.resource.data, 'description', 2000)
         && shortText(request.resource.data, 'clientName', 100)
         && tech(request.resource.data.technicianId).status == 'activo'
-        && tech(request.resource.data.technicianId).submittedBy != request.auth.uid;
+        && tech(request.resource.data.technicianId).submittedBy != request.auth.uid);
 
       allow update: if isAdmin()
         || (signedIn() && resource.data.clientUid == request.auth.uid
@@ -174,7 +194,8 @@ service cloud.firestore {
 
       // Una reseña por servicio terminado: su id es el de la solicitud, y se guarda
       // en la misma operación que marca la solicitud y actualiza el promedio.
-      allow create: if signedIn()
+      allow create: if isAdmin() || (signedIn()
+        && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(['technicianId', 'requestId', 'rating',
              'comment', 'clientName', 'clientUid', 'createdAt', 'publico'])
         && request.resource.data.publico == true
@@ -192,7 +213,7 @@ service cloud.firestore {
         && job(request.resource.data.requestId).clientUid == request.auth.uid
         && job(request.resource.data.requestId).technicianId == request.resource.data.technicianId
         && job(request.resource.data.requestId).status == 'completado'
-        && job(request.resource.data.requestId).reviewed == false;
+        && job(request.resource.data.requestId).reviewed == false);
 
       allow update: if isAdmin()
         && (request.resource.data.get('publico', false) == false
@@ -202,15 +223,19 @@ service cloud.firestore {
 
     match /reportes_tecnicos/{docId} {
       // Un reporte por persona y técnico, solo con los motivos de la lista.
-      allow create: if signedIn()
+      allow create: if isAdmin() || (signedIn()
+        && request.resource.data.reporterEmail == request.auth.token.get('email', '')
+        && request.resource.data.createdAt == request.time
         && docId == request.auth.uid + '_' + request.resource.data.technicianId
         && request.resource.data.keys().hasOnly(['technicianId', 'technicianName', 'reasons',
              'reporterUid', 'reporterEmail', 'reporterName', 'status', 'createdAt'])
+        && request.resource.data.reasons is list
         && request.resource.data.reasons.size() <= 10
+        && request.resource.data.reasons.join(',').size() <= 1000
         && shortText(request.resource.data, 'technicianName', 100)
         && shortText(request.resource.data, 'reporterName', 100)
         && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.status == 'pendiente';
+        && request.resource.data.status == 'pendiente');
       allow read, update, delete: if isAdmin();
     }
   }

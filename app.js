@@ -5,6 +5,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import {
   getFirestore, collection, addDoc, serverTimestamp,
   query, where, onSnapshot, doc, updateDoc, setDoc, limit, getDocs, runTransaction, deleteField, writeBatch, getDoc,
+  getDocsFromServer, Timestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
@@ -53,6 +54,15 @@ function techFormError({ phone, services }) {
   if (services && services.length === 0) return "Selecciona al menos un servicio.";
   return "";
 }
+
+// Errores en palabras claras: nunca se muestra el texto técnico de Firebase.
+const ERROR_REASONS = {
+  "permission-denied": "Tu cuenta no tiene permiso para hacer esto. Cierra sesión, vuelve a entrar e intenta de nuevo.",
+  "unavailable": "Parece que no hay conexión. Revisa tu internet e intenta de nuevo.",
+  "not-found": "Ese registro ya no existe en TUCADI.",
+  "resource-exhausted": "Hay mucha actividad en este momento. Intenta más tarde.",
+};
+const plainError = (what, err) => `${what} ${ERROR_REASONS[err?.code] || "Intenta de nuevo en un momento."}`;
 
 // ─── CATEGORY ICONS ─────────────────────────────────────────────────────────────
 const ICON_AC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="7" rx="2"/><path d="M6 13v2M10 13v3M14 13v2M18 13v3"/><circle cx="18.5" cy="9.5" r="1"/></svg>`;
@@ -167,16 +177,17 @@ const S = {
   contact: { techId: null, phone: "", loading: false, error: false },
   profile: { selJob: null },
   signup: { done: false, tab: "editar" },
-  auth: { user: null, loading: true, signingIn: false, error: "", menuOpen: false, mode: "signin", emailBusy: false, reason: "", returnTo: null, backTo: null },
-  admin: { tab: "solicitudes", requests: [], rejectingId: null, deletingId: null, reports: [], contacts: {}, privateReviews: [], publishing: false },
-  myTech: { doc: null, loading: true, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false },
+  auth: { user: null, loading: true, signingIn: false, error: "", menuOpen: false, mode: "signin", emailBusy: false, reason: "", returnTo: null, backTo: null, draft: {} },
+  admin: { tab: "solicitudes", requests: [], rejectingId: null, deletingId: null, reports: [], contacts: {}, privateReviews: [], publishing: false, error: false, backup: { busy: false, missing: null, message: "" } },
+  myTech: { doc: null, loading: true, error: false, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false },
   activeTechs: [],
-  profileReviews: { techId: null, list: [], loading: false },
-  reviewForm: { openRequestId: null, submitting: false },
+  profileReviews: { techId: null, list: [], loading: false, error: false },
+  reviewForm: { openRequestId: null, submitting: false, rating: 0, comment: "" },
+  shown: {}, // cuántos elementos se ven en cada lista larga
   // Id de la solicitud que llega en el enlace "?resena=..." que manda el técnico.
   reviewLink: new URLSearchParams(location.search).get("resena"),
   finish: { confirmingId: null, busy: false },
-  myRequests: { list: [], loading: true },
+  myRequests: { list: [], loading: true, error: false },
   report: { open: false, techId: null, techName: null, selectedReasons: [], submitting: false, menuOpenForId: null },
   ui: { mobileMenuOpen: false },
 };
@@ -205,10 +216,12 @@ function clearRealtimeListeners() {
   S.admin.reports = [];
   S.admin.contacts = {};
   S.admin.privateReviews = [];
+  S.admin.error = false;
+  S.admin.backup = { busy: false, missing: null, message: "" };
   S.contact = { techId: null, phone: "", loading: false, error: false };
   S.finish = { confirmingId: null, busy: false };
-  S.myTech = { doc: null, loading: true, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false };
-  S.myRequests = { list: [], loading: true };
+  S.myTech = { doc: null, loading: true, error: false, contactPhone: null, notifications: [], saving: false, saved: false, editSection: null, confirmingDelete: false };
+  S.myRequests = { list: [], loading: true, error: false };
   S.report = { open: false, techId: null, techName: null, selectedReasons: [], submitting: false, menuOpenForId: null };
 }
 
@@ -248,10 +261,11 @@ function nav(target, id) {
     if (id) fetchProfileReviews(id);
   }
   if (target === "signup") { S.signup.tab = "editar"; S.myTech.saved = false; S.myTech.editSection = null; }
-  if (target === "myservices") { S.reviewForm.openRequestId = null; S.finish.confirmingId = null; }
+  if (target === "myservices") { openReviewForm(null); S.finish.confirmingId = null; }
   if (target === "admin") S.admin.rejectingId = null;
   S.report.menuOpenForId = null;
   S.ui.mobileMenuOpen = false;
+  S.shown = {};
   S.page = target;
   renderApp();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -274,7 +288,7 @@ async function loadContact(techId) {
   if (S.contact.techId !== techId) return;
   if (!phone) phone = allTechnicians().find(t => t.id === techId)?.phone || "";
   S.contact = { techId, phone, loading: false, error: !phone };
-  renderApp();
+  renderData();
 }
 
 // ─── RESEÑAS ─────────────────────────────────────────────────────────────────────
@@ -289,9 +303,13 @@ function publicName(name) {
 // primero la confirmación del cliente, si falta, y luego la reseña.
 function openReviewLink() {
   const r = S.myRequests.list.find(x => x.id === S.reviewLink);
-  if (r && r.status === "completado" && !r.reviewed) S.reviewForm.openRequestId = r.id;
+  if (r && r.status === "completado" && !r.reviewed) openReviewForm(r.id);
   else if (r && r.status !== "completado" && !r.clientDoneAt) S.finish.confirmingId = r.id;
   if (r) clearReviewLink();
+}
+
+function openReviewForm(requestId) {
+  S.reviewForm = { openRequestId: requestId, submitting: false, rating: 0, comment: "" };
 }
 
 function clearReviewLink() {
@@ -308,7 +326,7 @@ function buildReviewLink(n) {
 }
 
 async function fetchProfileReviews(techId) {
-  S.profileReviews = { techId, list: [], loading: true };
+  S.profileReviews = { techId, list: [], loading: true, error: false };
   renderApp();
   try {
     const filters = [where("technicianId", "==", techId)];
@@ -318,12 +336,13 @@ async function fetchProfileReviews(techId) {
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt));
     if (S.profileReviews.techId === techId) {
-      S.profileReviews = { techId, list, loading: false };
+      S.profileReviews = { techId, list, loading: false, error: false };
       renderApp();
     }
   } catch (err) {
     console.error("Error leyendo reseñas:", err);
-    S.profileReviews = { techId, list: [], loading: false };
+    if (S.profileReviews.techId !== techId) return;
+    S.profileReviews = { techId, list: [], loading: false, error: true };
     renderApp();
   }
 }
@@ -346,10 +365,10 @@ async function finishService(requestId, mine) {
       });
       return both;
     });
-    if (finished && mine === "clientDoneAt") S.reviewForm.openRequestId = requestId;
+    if (finished && mine === "clientDoneAt") openReviewForm(requestId);
   } catch (err) {
     console.error("Error marcando servicio como terminado:", err);
-    alert("No se pudo marcar como terminado. Intenta de nuevo.");
+    alert(plainError("No se pudo marcar como terminado.", err));
   }
   S.finish = { confirmingId: null, busy: false };
   renderApp();
@@ -358,7 +377,7 @@ async function finishService(requestId, mine) {
 async function submitReview(techId, requestId, rating, comment) {
   const user = auth.currentUser;
   if (!user) return;
-  S.reviewForm.submitting = true;
+  Object.assign(S.reviewForm, { submitting: true, rating, comment }); // si falla, no se pierde lo escrito
   renderApp();
   try {
     // Todo o nada: la reseña, la marca en la solicitud y el promedio del técnico
@@ -369,7 +388,7 @@ async function submitReview(techId, requestId, rating, comment) {
     const techRef = doc(db, "tecnicos", techId);
     await runTransaction(db, async (tx) => {
       const techSnap = await tx.get(techRef);
-      if (!techSnap.exists()) throw new Error("este técnico ya no está en TUCADI.");
+      if (!techSnap.exists()) throw Object.assign(new Error("técnico eliminado"), { code: "not-found" });
       const prevCount = techSnap.data().reviewCount || 0;
       const prevAvg = techSnap.data().ratingAvg || 0;
       const newCount = prevCount + 1;
@@ -390,10 +409,11 @@ async function submitReview(techId, requestId, rating, comment) {
         lastReviewId: requestId,
       });
     });
-    S.reviewForm = { openRequestId: null, submitting: false };
+    openReviewForm(null);
+    renderApp();
   } catch (err) {
     console.error("Error guardando reseña:", err);
-    alert("No se pudo guardar tu reseña: " + (err.message || err.code || "error desconocido"));
+    alert(plainError("No se pudo guardar tu reseña.", err));
     S.reviewForm.submitting = false;
     renderApp();
   }
@@ -410,7 +430,9 @@ async function doGoogleSignIn() {
   } catch (err) {
     console.error("Error de inicio de sesión con Google:", err);
     S.auth.signingIn = false;
-    S.auth.error = "No se pudo iniciar sesión. Intenta de nuevo.";
+    // Cerrar la ventana de Google no es un error.
+    const closed = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(err.code);
+    S.auth.error = closed ? "" : translateAuthError(err.code);
     renderApp();
   }
 }
@@ -428,6 +450,8 @@ function translateAuthError(code) {
     "auth/wrong-password": "Contraseña incorrecta.",
     "auth/invalid-credential": "Correo o contraseña incorrectos.",
     "auth/user-not-found": "No encontramos una cuenta con ese correo.",
+    "auth/network-request-failed": "Parece que no hay conexión. Revisa tu internet e intenta de nuevo.",
+    "auth/popup-blocked": "Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes o entra con tu correo.",
     "auth/too-many-requests": "Demasiados intentos. Espera un momento e intenta de nuevo.",
   };
   return map[code] || "No se pudo completar la acción. Intenta de nuevo.";
@@ -500,7 +524,7 @@ async function submitReport() {
     console.error("Error enviando reporte:", err);
     S.report.submitting = false;
     renderApp();
-    alert(err.code === "permission-denied" ? "No se pudo enviar. Si ya habías reportado a este técnico, tu primer reporte sigue en revisión." : "No se pudo enviar el reporte: " + (err.message || err.code || "error desconocido"));
+    alert(err.code === "permission-denied" ? "No se pudo enviar. Si ya habías reportado a este técnico, tu primer reporte sigue en revisión." : plainError("No se pudo enviar el reporte.", err));
   }
 }
 
@@ -549,7 +573,7 @@ async function openDirectory() {
     ]);
   } catch (err) {
     console.error("Error abriendo el directorio:", err);
-    alert("No se pudo abrir todo el directorio: " + (err.message || err.code || "error desconocido"));
+    alert(plainError("No se pudo abrir todo el directorio.", err));
   }
   S.admin.publishing = false;
   await loadPrivateReviews();
@@ -564,6 +588,83 @@ function deleteTech(id, hasContact) {
   return batch.commit();
 }
 
+// ─── RESPALDO (solo administradores) ─────────────────────────────────────────────
+const BACKUP_NAMES = {
+  tecnicos: "técnicos", contactos_tecnicos: "teléfonos", solicitudes_clientes: "solicitudes",
+  resenas: "reseñas", reportes_tecnicos: "reportes",
+};
+
+// Directo del servidor: sin conexión debe fallar, no guardar una copia incompleta.
+async function readAllData() {
+  const names = Object.keys(BACKUP_NAMES);
+  const snaps = await Promise.all(names.map(n => getDocsFromServer(collection(db, n))));
+  return Object.fromEntries(names.map((n, i) => [n, Object.fromEntries(snaps[i].docs.map(d => [d.id, d.data()]))]));
+}
+
+function backupSummary(items) {
+  return Object.entries(BACKUP_NAMES)
+    .map(([name, label]) => [items.filter(x => x.name === name).length, label])
+    .filter(([count]) => count > 0).map(([count, label]) => `${label} ${count}`).join(", ");
+}
+
+// Corre una tarea de respaldo y deja su resultado, o un error claro, en pantalla.
+async function runBackupTask(task, failText) {
+  S.admin.backup = { ...S.admin.backup, busy: true, message: "" };
+  renderApp();
+  let result;
+  try {
+    result = await task();
+  } catch (err) {
+    console.error("Error en el respaldo:", err);
+    result = { message: plainError(failText, err) };
+  }
+  S.admin.backup = { ...S.admin.backup, busy: false, ...result };
+  renderApp();
+}
+
+function downloadBackup() {
+  return runBackupTask(async () => {
+    const data = await readAllData();
+    const total = Object.values(data).reduce((sum, docs) => sum + Object.keys(docs).length, 0);
+    const now = new Date();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "tucadi", date: now.toISOString(), data })], { type: "application/json" }));
+    link.download = `respaldo-tucadi-${now.toLocaleDateString("sv")}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    return { message: `Copia lista con ${total} registros. Búscala en tus descargas.` };
+  }, "No se pudo hacer la copia.");
+}
+
+function readBackupFile(file) {
+  if (!file) return;
+  return runBackupTask(async () => {
+    let backup = null;
+    try {
+      // Las fechas de Firestore se guardan como { seconds, nanoseconds }.
+      backup = JSON.parse(await file.text(), (key, v) => v && typeof v === "object" && Object.keys(v).length === 2
+        && "seconds" in v && "nanoseconds" in v ? new Timestamp(v.seconds, v.nanoseconds) : v);
+    } catch { /* se avisa abajo */ }
+    if (backup?.app !== "tucadi" || !backup.data) return { message: "Ese archivo no es una copia de TUCADI." };
+    const current = await readAllData();
+    const missing = Object.keys(BACKUP_NAMES).flatMap(name => Object.entries(backup.data[name] || {})
+      .filter(([id]) => !(id in current[name])).map(([id, data]) => ({ name, id, data })));
+    return missing.length > 0 ? { missing } : { message: "No falta nada: todo lo de esa copia sigue en la app." };
+  }, "No se pudo revisar la copia.");
+}
+
+function restoreMissing() {
+  const missing = S.admin.backup.missing;
+  return runBackupTask(async () => {
+    for (let i = 0; i < missing.length; i += 400) {
+      const batch = writeBatch(db);
+      missing.slice(i, i + 400).forEach(x => batch.set(doc(db, x.name, x.id), x.data));
+      await batch.commit();
+    }
+    return { missing: null, message: `Listo, se recuperaron ${missing.length} registros.` };
+  }, "No se pudo recuperar todo.");
+}
+
 // ─── DIRECTORIO ──────────────────────────────────────────────────────────────────
 function listenDirectory(user) {
   if (unsubActiveTechs) unsubActiveTechs();
@@ -573,12 +674,12 @@ function listenDirectory(user) {
   unsubActiveTechs = onSnapshot(activeQ, (snap) => {
     S.activeTechs = snap.docs.map(d => mapFirestoreTechToDisplayTech(d.id, d.data()));
     S.directory = { loading: false, error: false };
-    if (S.page !== "login") renderApp(); // no borrar lo que se escribe en el acceso
+    renderData();
   }, (err) => {
     console.error("Error leyendo directorio de técnicos:", err);
     S.activeTechs = [];
     S.directory = { loading: false, error: true };
-    if (S.page !== "login") renderApp();
+    renderData();
   });
 }
 
@@ -598,6 +699,7 @@ onAuthStateChanged(auth, (user) => {
   S.auth.loading = false;
   S.auth.signingIn = false;
   S.auth.emailBusy = false;
+  S.auth.draft = {};
   listenDirectory(user);
 
   if (!user) {
@@ -621,13 +723,14 @@ onAuthStateChanged(auth, (user) => {
   unsubMyTech = onSnapshot(myQ, (snap) => {
     S.myTech.doc = snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
     S.myTech.loading = false;
-    renderApp();
+    S.myTech.error = false;
+    renderData();
 
     if (unsubMyContact) { unsubMyContact(); unsubMyContact = null; }
     if (S.myTech.doc && S.myTech.doc.publico) {
       unsubMyContact = onSnapshot(doc(db, "contactos_tecnicos", S.myTech.doc.id), (snap) => {
         S.myTech.contactPhone = snap.exists() ? snap.data().phone : null;
-        renderApp();
+        renderData();
       }, (err) => console.error("Error leyendo tu teléfono:", err));
     }
 
@@ -643,9 +746,9 @@ onAuthStateChanged(auth, (user) => {
         const merged = new Map([...byPhone, ...byId]);
         S.myTech.notifications = Array.from(merged.values())
           .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt));
-        renderApp();
+        renderData();
       };
-      const notifByIdQ = query(collection(db, "solicitudes_clientes"), where("technicianId", "==", S.myTech.doc.id), limit(30));
+      const notifByIdQ = query(collection(db, "solicitudes_clientes"), where("technicianId", "==", S.myTech.doc.id));
       unsubMyNotifications = onSnapshot(notifByIdQ, (snap) => {
         byId.clear();
         snap.docs.forEach(d => byId.set(d.id, { id: d.id, ...d.data() }));
@@ -653,7 +756,7 @@ onAuthStateChanged(auth, (user) => {
       }, (err) => console.error("Error leyendo notificaciones (por id):", err));
 
       if (S.myTech.doc.phone) {
-        const notifByPhoneQ = query(collection(db, "solicitudes_clientes"), where("technicianPhone", "==", S.myTech.doc.phone), limit(30));
+        const notifByPhoneQ = query(collection(db, "solicitudes_clientes"), where("technicianPhone", "==", S.myTech.doc.phone));
         unsubMyNotificationsByPhone = onSnapshot(notifByPhoneQ, (snap) => {
           byPhone.clear();
           snap.docs.forEach(d => byPhone.set(d.id, { id: d.id, ...d.data() }));
@@ -663,7 +766,7 @@ onAuthStateChanged(auth, (user) => {
     } else {
       S.myTech.notifications = [];
     }
-  }, (err) => { console.error("Error leyendo perfil de técnico:", err); S.myTech.loading = false; renderApp(); });
+  }, (err) => { console.error("Error leyendo perfil de técnico:", err); S.myTech.loading = false; S.myTech.error = true; renderData(); });
 
   // Panel de administrador: solicitudes pendientes.
   if (isAdmin(user)) {
@@ -672,24 +775,24 @@ onAuthStateChanged(auth, (user) => {
       S.admin.requests = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt));
-      renderApp();
-    }, (err) => console.error("Error leyendo solicitudes de técnicos:", err));
+      renderData();
+    }, (err) => { console.error("Error leyendo solicitudes de técnicos:", err); S.admin.error = true; renderData(); });
 
     const reportsQ = query(collection(db, "reportes_tecnicos"));
     unsubAdminReports = onSnapshot(reportsQ, (snap) => {
       S.admin.reports = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt));
-      renderApp();
-    }, (err) => console.error("Error leyendo reportes de técnicos:", err));
+      renderData();
+    }, (err) => { console.error("Error leyendo reportes de técnicos:", err); S.admin.error = true; renderData(); });
   }
 
   if (isAdmin(user)) {
     loadPrivateReviews();
     unsubAdminContacts = onSnapshot(collection(db, "contactos_tecnicos"), (snap) => {
       S.admin.contacts = Object.fromEntries(snap.docs.map(d => [d.id, d.data().phone]));
-      renderApp();
-    }, (err) => console.error("Error leyendo teléfonos de técnicos:", err));
+      renderData();
+    }, (err) => { console.error("Error leyendo teléfonos de técnicos:", err); S.admin.error = true; renderData(); });
   }
 
   // Mis servicios: solicitudes que ESTE usuario ha hecho como cliente.
@@ -700,10 +803,11 @@ onAuthStateChanged(auth, (user) => {
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => jsDateMillis(b.createdAt) - jsDateMillis(a.createdAt)),
       loading: false,
+      error: false,
     };
     if (S.reviewLink) openReviewLink();
-    renderApp();
-  }, (err) => { console.error("Error leyendo mis servicios:", err); S.myRequests.loading = false; renderApp(); });
+    renderData();
+  }, (err) => { console.error("Error leyendo mis servicios:", err); S.myRequests = { list: [], loading: false, error: true }; renderData(); });
 });
 
 function LoginGateHTML() {
@@ -723,8 +827,8 @@ function LoginGateHTML() {
       ${S.auth.error ? `<div class="alert al-warn" style="margin:16px 0">${esc(S.auth.error)}</div>` : ""}
 
       <form id="emailAuthForm" style="text-align:left;margin-top:16px">
-        ${mode === "signup" ? `<label class="field" style="margin-bottom:12px"><span class="lbl">Nombre completo</span><input class="inp" name="name" autocomplete="name" maxlength="100" placeholder="Tu nombre" required></label>` : ""}
-        <label class="field" style="margin-bottom:12px"><span class="lbl">Correo electrónico</span><input class="inp" name="email" type="email" autocomplete="email" maxlength="254" placeholder="tucorreo@ejemplo.com" required></label>
+        ${mode === "signup" ? `<label class="field" style="margin-bottom:12px"><span class="lbl">Nombre completo</span><input class="inp" name="name" autocomplete="name" maxlength="100" placeholder="Tu nombre" value="${esc(S.auth.draft.name)}" required></label>` : ""}
+        <label class="field" style="margin-bottom:12px"><span class="lbl">Correo electrónico</span><input class="inp" name="email" type="email" autocomplete="email" maxlength="254" placeholder="tucorreo@ejemplo.com" value="${esc(S.auth.draft.email)}" required></label>
         <label class="field" style="margin-bottom:8px"><span class="lbl">Contraseña</span><input class="inp" name="password" type="password" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" placeholder="Mínimo 6 caracteres" minlength="6" required></label>
         ${mode === "signin" ? `<button type="button" class="btn btn-ghost" style="padding:0;font-size:var(--t-xs);margin-bottom:16px" id="forgotPasswordBtn">¿Olvidaste tu contraseña?</button>` : `<div style="margin-bottom:16px"></div>`}
         <button type="submit" class="btn btn-navy full" style="padding:12px" aria-disabled="${S.auth.emailBusy}">${S.auth.emailBusy ? "Un momento..." : (mode === "signin" ? "Iniciar sesión" : "Crear cuenta")}</button>
@@ -764,7 +868,7 @@ function NavHTML() {
           </div>
           <button id="signOutBtn">Cerrar sesión</button>
         </div>` : ""}
-    </div>` : S.auth.loading ? "" : `<button class="nlink nlogin" data-login>Entrar</button>`;
+    </div>` : S.auth.loading ? `<span class="nlink nlogin" style="visibility:hidden" aria-hidden="true">Entrar</span>` : `<button class="nlink nlogin" data-login>Entrar</button>`;
 
   const profileLabel = S.myTech.doc ? "Mi perfil" : "Soy técnico";
   const isActiveTech = S.myTech.doc && S.myTech.doc.status === "activo";
@@ -909,6 +1013,7 @@ function HomeHTML() {
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
           ${S.activeTechs.length > 0
             ? S.activeTechs.slice(0, 3).map(t => TechCardHTML(t)).join("")
+            : S.directory.loading ? TechSkeletonsHTML(1)
             : `<div class="card-flat" style="padding:32px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm);grid-column:1/-1">${DirectoryEmptyHTML("Todavía no hay técnicos activos en la plataforma. ¡Sé el primero en registrarte!")}</div>`
           }
         </div>
@@ -1011,22 +1116,37 @@ function filteredTechnicians() {
   });
 }
 
+// Mismo tamaño que una tarjeta, para que nada brinque cuando llegan los técnicos.
+function TechSkeletonsHTML(count) {
+  return `
+  <div role="status" aria-label="Cargando técnicos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;grid-column:1/-1">
+    ${`<div class="card tech-card skeleton" aria-hidden="true">
+      <div class="tech-top"><div class="av"></div><div class="tech-id"><h3><i style="width:70%"></i></h3><div class="tech-rating"><i style="width:45%"></i></div></div></div>
+      <p class="tech-meta"><i style="width:80%"></i></p>
+      <div class="tech-tags"><i style="width:60%;height:28px"></i></div>
+      <div class="tech-actions"><i style="width:100%;height:48px"></i></div>
+    </div>`.repeat(count)}
+  </div>`;
+}
+
 function TechResultsHTML() {
+  if (S.directory.loading && allTechnicians().length === 0) return `<p class="results-count">&nbsp;</p>${TechSkeletonsHTML(3)}`;
   const list = filteredTechnicians();
   if (list.length === 0) {
     const noneAtAll = allTechnicians().length === 0;
     return `
       <div style="text-align:center;padding:64px 0;color:var(--muted)">
         <div style="font-size:var(--t-2xl);margin-bottom:12px">🔍</div>
-        ${noneAtAll ? DirectoryEmptyHTML("Todavía no hay técnicos registrados en TUCADI.") : "<p>No se encontraron técnicos con esos filtros.</p>"}
-        ${noneAtAll ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-filter-clear>Limpiar filtros</button>`}
+        ${noneAtAll ? DirectoryEmptyHTML("Todavía no hay técnicos registrados en TUCADI. Si eres técnico, puedes ser el primero.") : "<p>No se encontraron técnicos con esos filtros.</p>"}
+        ${noneAtAll ? (S.directory.error ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-nav="signup">Registrarme como técnico</button>`) : `<button class="btn btn-outline" style="margin-top:16px" data-filter-clear>Limpiar filtros</button>`}
       </div>`;
   }
+  const page = paginate("list", list, 12);
   return `
-    <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:16px">${list.length} técnico${list.length !== 1 ? "s" : ""} encontrado${list.length !== 1 ? "s" : ""}</p>
+    <p class="results-count">${list.length} técnico${list.length !== 1 ? "s" : ""} encontrado${list.length !== 1 ? "s" : ""}</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
-      ${list.map(t => TechCardHTML(t, "h2")).join("")}
-    </div>`;
+      ${page.items.map(t => TechCardHTML(t, "h2")).join("")}
+    </div>${page.more}`;
 }
 
 function ListHTML() {
@@ -1093,20 +1213,23 @@ function TechMissingHTML() {
   </div>`;
 }
 
-// ─── SOLICITAR ────────────────────────────────────────────────────────────────
-function RequestHTML() {
-  const tech = allTechnicians().find(t => t.id === S.eid);
-  if (!tech) return TechMissingHTML();
+// ─── BOTÓN DE ENVÍO ───────────────────────────────────────────────────────────
+function SendBoxHTML(tech) {
   const contactReady = S.contact.techId === tech.id && !!S.contact.phone;
   const contactFailed = S.contact.techId === tech.id && S.contact.error;
-  const sendButton = !S.auth.user ? `
+  return !S.auth.user ? `
         <button class="btn btn-wa-lg" data-login-to-request>${WA_SVG} Enviar por WhatsApp</button>
         <p style="font-size:var(--t-xs);color:var(--mid);text-align:center;margin-top:12px">Para enviarla te pediremos iniciar sesión o crear tu cuenta. Lo que escribiste no se pierde.</p>`
     : contactFailed ? `
         <div class="alert al-warn" style="margin-bottom:12px">No pudimos cargar el WhatsApp de este técnico.</div>
         <button class="btn btn-outline full" data-retry-contact="${tech.id}">Intentar de nuevo</button>` : `
         <button class="btn btn-wa-lg" aria-disabled="${!contactReady}" ${contactReady ? "" : "disabled"} data-wa-contact="${tech.id}">${WA_SVG} ${contactReady ? "Contactar por WhatsApp" : "Cargando contacto…"}</button>`;
+}
 
+// ─── SOLICITAR ────────────────────────────────────────────────────────────────
+function RequestHTML() {
+  const tech = allTechnicians().find(t => t.id === S.eid);
+  if (!tech) return TechMissingHTML();
   return `
   <div>
     <div class="back-bar">
@@ -1149,7 +1272,7 @@ function RequestHTML() {
         <label class="lbl" for="reqDesc">Describe el problema (opcional, pero ayuda)</label>
         <textarea class="inp" id="reqDesc" maxlength="2000" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:24px">${esc(S.request.description)}</textarea>
 
-        ${sendButton}
+        <div id="sendBox">${SendBoxHTML(tech)}</div>
         <p style="font-size:var(--t-xs);color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico, que verá tu nombre, tu correo y lo que escribas aquí.</p>
       </div>
     </div>
@@ -1208,14 +1331,20 @@ function ProfileHTML() {
     </div>` : "";
 
   const reviewsData = (S.profileReviews.techId === tech.id) ? S.profileReviews : { list: [], loading: true };
+  const reviewsPage = paginate("reviews", reviewsData.list, 5);
 
   const reviewsListBlock = reviewsData.loading ? `
     <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Cargando reseñas…</div>`
+    : reviewsData.error ? `
+    <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">
+      <p style="margin-bottom:16px">No pudimos cargar las reseñas. Revisa tu internet e intenta de nuevo.</p>
+      <button class="btn btn-outline" data-retry-reviews="${tech.id}">Intentar de nuevo</button>
+    </div>`
     : reviewsData.list.length === 0 ? `
     <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Este técnico todavía no tiene reseñas.</div>`
     : `
     <div style="display:flex;flex-direction:column;gap:12px">
-      ${reviewsData.list.map(r => `
+      ${reviewsPage.items.map(r => `
         <div class="card-flat" style="padding:16px 16px">
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
             <span style="font-weight:600;font-size:var(--t-sm);color:var(--navy)">${esc(r.clientName || "Cliente")}</span>
@@ -1223,7 +1352,7 @@ function ProfileHTML() {
           </div>
           ${r.comment ? `<p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">${esc(r.comment)}</p>` : ""}
         </div>`).join("")}
-    </div>`;
+    </div>${reviewsPage.more}`;
 
   const reviewsBlock = `
     <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:600;color:var(--navy);margin-bottom:16px">Reseñas ${tech.reviewCount > 0 ? `(${tech.reviewCount})` : ""}</h2>
@@ -1405,9 +1534,10 @@ function NotificationsHTML() {
       Aún no tienes notificaciones de clientes. Aparecerán aquí cuando alguien te contacte desde TUCADI.
     </div>`;
   }
+  const page = paginate("notifs", notifs, 10);
   return `
   <div>
-    ${notifs.map(n => {
+    ${page.items.map(n => {
       const st = notifStatusLabel(n.status);
       const isOpen = n.status === "nueva" || n.status === undefined;
       const isDone = n.status === "completado";
@@ -1435,7 +1565,29 @@ function NotificationsHTML() {
           <p style="font-size:var(--t-xs);color:var(--muted);margin-top:8px">WhatsApp te pedirá elegir el chat de ${esc(n.clientName || "tu cliente")}.</p>` : ""}
       </div>`;
     }).join("")}
+    ${page.more}
   </div>`;
+}
+
+// Números reales del técnico, con lo que ya está cargado.
+function TechSummaryHTML(tech) {
+  const n = S.myTech.notifications;
+  const done = n.filter(x => x.status === "completado").length;
+  const stats = [
+    [n.length, "Solicitudes recibidas"],
+    [n.filter(needsTech).length, "Esperan tu respuesta"],
+    [done, "Trabajos terminados"],
+    [tech.reviewCount || 0, "Reseñas"],
+  ];
+  return `
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px">
+    ${stats.map(([v, l]) => `
+      <div class="card-flat" style="padding:16px;text-align:center">
+        <div style="font-family:var(--fd);font-size:var(--t-2xl);font-weight:700;color:var(--navy)">${v}</div>
+        <div style="font-size:var(--t-xs);color:var(--muted)">${l}</div>
+      </div>`).join("")}
+  </div>
+  <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">${tech.reviewCount ? `Tu calificación es de ${Math.round((tech.ratingAvg || 0) * 10) / 10} de 5.` : "Tu calificación aparecerá con tu primera reseña. Pídela desde Notificaciones cuando termines un trabajo."}</p>`;
 }
 
 function serviceStatusInfo(status) {
@@ -1455,10 +1607,10 @@ function MyServiceCardHTML(r) {
     : canReview ? (isReviewing ? `
       <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
         <label class="lbl">Tu calificación *</label>
-        <div id="reviewStars" data-rating="0" style="display:flex;gap:8px;margin:8px 0 16px">
-          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn" data-star="${n}" style="background:none;border:none;cursor:pointer;font-size:var(--t-xl);color:var(--border);line-height:1">★</button>`).join("")}
+        <div id="reviewStars" data-rating="${S.reviewForm.rating}" style="display:flex;gap:8px;margin:8px 0 16px">
+          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn ${n <= S.reviewForm.rating ? "selected" : ""}" data-star="${n}" aria-label="${n} de 5 estrellas" style="background:none;border:none;cursor:pointer;font-size:var(--t-xl);color:var(--border);line-height:1">★</button>`).join("")}
         </div>
-        <textarea class="inp" id="reviewComment" placeholder="Cuéntale a otros cómo te fue con este técnico" style="margin-bottom:16px;min-height:70px"></textarea>
+        <textarea class="inp" id="reviewComment" maxlength="2000" aria-label="Tu comentario" placeholder="Cuéntale a otros cómo te fue con este técnico" style="margin-bottom:16px;min-height:70px">${esc(S.reviewForm.comment)}</textarea>
         <div style="display:flex;gap:8px">
           <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" ${S.reviewForm.submitting ? "disabled" : ""} data-submit-review="${r.id}|${r.technicianId}">${S.reviewForm.submitting ? "Enviando..." : "Enviar reseña"}</button>
           <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-review>Cancelar</button>
@@ -1496,6 +1648,7 @@ function MyServiceCardHTML(r) {
 
 function MyServicesHTML() {
   const list = S.myRequests.list || [];
+  const page = paginate("myRequests", list, 10);
   return `
   <div>
     <div class="page-head">
@@ -1508,8 +1661,9 @@ function MyServicesHTML() {
       <div class="con" style="max-width:640px">
         ${S.reviewLink && !S.myRequests.loading ? `<div class="alert al-warn" style="margin-bottom:16px">No encontramos ese servicio en esta cuenta. Cierra sesión y entra con la cuenta que usaste para contactar al técnico.</div>` : ""}
         ${S.myRequests.loading ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Cargando…</div>`
-          : list.length === 0 ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Aún no has solicitado ningún servicio. Ve a "Técnicos" para empezar.</div>`
-          : list.map(r => MyServiceCardHTML(r)).join("")
+          : S.myRequests.error ? LoadErrorHTML("No pudimos cargar tus servicios.")
+          : list.length === 0 ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)"><p style="margin-bottom:16px">Aún no has solicitado ningún servicio.</p><button class="btn btn-navy" data-nav="list">Ver técnicos</button></div>`
+          : page.items.map(r => MyServiceCardHTML(r)).join("") + page.more
         }
       </div>
     </div>
@@ -1657,6 +1811,8 @@ function SignupHTML() {
   if (S.myTech.loading) {
     return `<div style="padding:64px 16px;text-align:center;color:var(--muted)">Cargando tu perfil…</div>`;
   }
+  // Sin esto, un técnico ya registrado vería el formulario de alta si falla la conexión.
+  if (S.myTech.error) return `<div style="padding:40px 16px"><div class="con" style="max-width:520px">${LoadErrorHTML("No pudimos cargar tu perfil.")}</div></div>`;
 
   const tech = S.myTech.doc;
 
@@ -1733,15 +1889,10 @@ function SignupHTML() {
           <button class="tab-btn ${S.signup.tab === "notificaciones" ? "active" : ""}" data-signup-tab="notificaciones">
             Notificaciones ${S.myTech.notifications.filter(needsTech).length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${S.myTech.notifications.filter(needsTech).length}</span>` : ""}
           </button>
-          <button class="tab-btn ${S.signup.tab === "dashboard" ? "active" : ""}" data-signup-tab="dashboard">Dashboard</button>
+          <button class="tab-btn ${S.signup.tab === "dashboard" ? "active" : ""}" data-signup-tab="dashboard">Resumen</button>
         </div>
         ${S.signup.tab === "notificaciones" ? NotificationsHTML()
-          : S.signup.tab === "dashboard" ? `
-            <div class="card-flat" style="padding:48px 24px;text-align:center">
-              <div style="font-size:var(--t-2xl);margin-bottom:12px">🚧</div>
-              <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:8px">Dashboard en proceso</h2>
-              <p style="font-size:var(--t-sm);color:var(--muted)">Aquí verás tus estadísticas: solicitudes recibidas, respondidas y tu actividad en TUCADI.</p>
-            </div>`
+          : S.signup.tab === "dashboard" ? TechSummaryHTML(tech)
           : MyProfileViewHTML(tech)}
       </div>
     </div>
@@ -1857,6 +2008,35 @@ function ReportModalHTML() {
   </div>`;
 }
 
+function pagedCards(key, list, card) {
+  const page = paginate(key, list, 10);
+  return page.items.map(card).join("") + page.more;
+}
+
+function BackupHTML() {
+  const { busy, missing, message } = S.admin.backup;
+  return `
+  <div class="req-card">
+    <h2 style="font-family:var(--fd);font-size:var(--t-lg);color:var(--navy);margin-bottom:8px">Guardar una copia</h2>
+    <p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:16px">Descarga técnicos, solicitudes, reseñas y reportes en un archivo. Lleva teléfonos y correos: guárdalo en un lugar privado y no lo compartas. Haz una copia cada semana.</p>
+    <button class="btn btn-navy" ${busy ? "disabled" : ""} data-download-backup>${busy ? "Un momento..." : "Descargar copia"}</button>
+  </div>
+  <div class="req-card">
+    <h2 style="font-family:var(--fd);font-size:var(--t-lg);color:var(--navy);margin-bottom:8px">Recuperar desde una copia</h2>
+    <p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:16px">Regresa solo lo que se borró. Lo que hoy existe se queda como está.</p>
+    ${missing && missing.length > 0 ? `
+      <div class="reject-form" style="margin:0">
+        <p style="font-size:var(--t-sm);color:var(--navy);margin-bottom:12px">Se van a recuperar ${missing.length} registro${missing.length !== 1 ? "s" : ""}: ${esc(backupSummary(missing))}. Si alguien eliminó su cuenta a propósito después de esta copia, también regresará.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-navy" ${busy ? "disabled" : ""} data-confirm-restore>${busy ? "Recuperando..." : "Sí, recuperar"}</button>
+          <button class="btn btn-outline" ${busy ? "disabled" : ""} data-cancel-restore>Cancelar</button>
+        </div>
+      </div>` : `
+      <label class="field"><span class="lbl">Archivo de la copia</span><input class="inp" type="file" id="restoreFile" accept=".json,application/json" ${busy ? "disabled" : ""}></label>`}
+  </div>
+  ${message ? `<div class="alert al-info" role="status">${esc(message)}</div>` : ""}`;
+}
+
 function AdminHTML() {
   const reqs = S.admin.requests;
   const activeTechs = S.activeTechs;
@@ -1872,6 +2052,7 @@ function AdminHTML() {
 
     <div style="padding:24px 16px 56px">
       <div class="con" style="max-width:760px">
+        ${S.admin.error ? `<div class="alert al-warn" style="margin-bottom:24px">No se pudo leer parte de la información, así que puede faltar algo aquí. Revisa tu internet y que las reglas de Firebase sean las más recientes.</div>` : ""}
         ${unpublished > 0 ? `
         <div class="alert al-warn" style="margin-bottom:24px">
           <p style="margin-bottom:8px">Faltan ${unpublished} ficha${unpublished !== 1 ? "s" : ""} o reseña${unpublished !== 1 ? "s" : ""} por abrir a quien no tiene cuenta. Al abrirlas se borran los correos, los teléfonos quedan solo para personas con cuenta y los clientes aparecen con su nombre y una inicial.</p>
@@ -1887,19 +2068,21 @@ function AdminHTML() {
           <button class="tab-btn ${S.admin.tab === "reportes" ? "active" : ""}" data-admin-tab="reportes">
             Reportes ${S.admin.reports.filter(r => r.status !== "revisado").length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${S.admin.reports.filter(r => r.status !== "revisado").length}</span>` : ""}
           </button>
+          <button class="tab-btn ${S.admin.tab === "respaldo" ? "active" : ""}" data-admin-tab="respaldo">Respaldo</button>
         </div>
 
-        ${S.admin.tab === "activos"
+        ${S.admin.tab === "respaldo" ? BackupHTML()
+          : S.admin.tab === "activos"
           ? (activeTechs.length === 0
               ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Aún no hay técnicos activos.</div>`
-              : activeTechs.map(t => AdminActiveTechCardHTML(t)).join(""))
+              : pagedCards("activos", activeTechs, t => AdminActiveTechCardHTML(t)))
           : S.admin.tab === "reportes"
           ? (S.admin.reports.length === 0
               ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">No hay reportes de técnicos.</div>`
-              : S.admin.reports.map(r => AdminReportCardHTML(r)).join(""))
+              : pagedCards("reportes", S.admin.reports, r => AdminReportCardHTML(r)))
           : (reqs.length === 0
               ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">No hay solicitudes pendientes por revisar.</div>`
-              : reqs.map(r => AdminRequestCardHTML(r)).join(""))
+              : pagedCards("solicitudes", reqs, r => AdminRequestCardHTML(r)))
         }
       </div>
     </div>
@@ -1973,6 +2156,33 @@ function renderApp() {
 }
 
 // ─── PARTIAL UPDATES ─────────────────────────────────────────────────────────────
+// Cuando llegan datos nuevos de la base. Repintar borra lo que la persona está
+// escribiendo, así que con un formulario abierto se espera a su siguiente acción.
+function renderData() {
+  if (document.activeElement?.matches("[data-list-search]")) { updateTechResults(); return; }
+  const tech = document.getElementById("reqDesc") && allTechnicians().find(t => t.id === S.eid);
+  if (tech) { document.getElementById("sendBox").innerHTML = SendBoxHTML(tech); return; }
+  if (document.querySelector("#root form, #reviewComment, .reject-form textarea")) return;
+  renderApp();
+}
+
+// Listas largas por partes: devuelve lo visible y el botón "Ver más".
+function paginate(key, list, size) {
+  const shown = S.shown[key] || size;
+  const more = list.length > shown
+    ? `<div style="text-align:center;margin-top:24px"><button class="btn btn-outline" data-more="${key}|${shown + size}">Ver más (${list.length - shown})</button></div>`
+    : "";
+  return { items: list.slice(0, shown), more };
+}
+
+function LoadErrorHTML(text) {
+  return `
+  <div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">
+    <p style="margin-bottom:16px">${text} Revisa tu internet e intenta de nuevo.</p>
+    <button class="btn btn-outline" data-reload>Volver a cargar</button>
+  </div>`;
+}
+
 function updateTechResults() {
   const el = document.getElementById("techResults");
   if (el) el.innerHTML = TechResultsHTML();
@@ -1995,6 +2205,26 @@ document.addEventListener("click", (e) => {
     S.auth.mode = authModeEl.getAttribute("data-auth-mode") === "signup" ? "signup" : "signin";
     S.auth.error = "";
     renderApp();
+    return;
+  }
+
+  if (e.target.closest("[data-reload]")) {
+    location.reload();
+    return;
+  }
+
+  const moreEl = e.target.closest("[data-more]");
+  if (moreEl) {
+    const [key, count] = moreEl.getAttribute("data-more").split("|");
+    S.shown[key] = Number(count);
+    if (key === "list") updateTechResults();
+    else renderApp();
+    return;
+  }
+
+  const retryReviewsEl = e.target.closest("[data-retry-reviews]");
+  if (retryReviewsEl) {
+    fetchProfileReviews(retryReviewsEl.getAttribute("data-retry-reviews"));
     return;
   }
 
@@ -2107,7 +2337,12 @@ document.addEventListener("click", (e) => {
 
     // Registra la solicitud para que el técnico la vea en "Mi perfil → Notificaciones"
     // y el cliente en "Mis servicios", con estatus que se actualiza conforme avanza.
+    // Volver a tocar el botón abre WhatsApp otra vez, pero no repite la solicitud.
     const clientUser = auth.currentUser;
+    const repeated = S.myRequests.list.some(r => r.technicianId === tech.id && r.status !== "completado"
+      && r.description === desc && r.jobName === (job ? job.name : null)
+      && (!r.createdAt || Date.now() - jsDateMillis(r.createdAt) < 24 * 60 * 60 * 1000));
+    if (repeated) return;
     addDoc(collection(db, "solicitudes_clientes"), {
       technicianId: tech.id,
       technicianPhone: phone,
@@ -2121,7 +2356,10 @@ document.addEventListener("click", (e) => {
       status: "nueva",
       reviewed: false,
       createdAt: serverTimestamp(),
-    }).catch(err => console.error("Error guardando notificación de cliente:", err));
+    }).catch(err => {
+      console.error("Error guardando notificación de cliente:", err);
+      alert("Puedes seguir por WhatsApp, pero tu solicitud no quedó guardada en Mis servicios. Toca el botón otra vez para guardarla.");
+    });
     return;
   }
 
@@ -2137,6 +2375,22 @@ document.addEventListener("click", (e) => {
     S.admin.tab = adminTabEl.getAttribute("data-admin-tab");
     S.admin.rejectingId = null;
     S.admin.deletingId = null;
+    renderApp();
+    return;
+  }
+
+  if (e.target.closest("[data-download-backup]")) {
+    downloadBackup();
+    return;
+  }
+
+  if (e.target.closest("[data-confirm-restore]")) {
+    restoreMissing();
+    return;
+  }
+
+  if (e.target.closest("[data-cancel-restore]")) {
+    S.admin.backup.missing = null;
     renderApp();
     return;
   }
@@ -2157,7 +2411,7 @@ document.addEventListener("click", (e) => {
       rejectionReason: null,
       nextEligibleDate: null,
     });
-    batch.commit().catch(err => { console.error("Error aprobando técnico:", err); alert("No se pudo aprobar: " + (err.message || err.code || "error desconocido")); approveEl.disabled = false; });
+    batch.commit().then(renderApp).catch(err => { console.error("Error aprobando técnico:", err); alert(plainError("No se pudo aprobar.", err)); approveEl.disabled = false; });
     return;
   }
 
@@ -2185,7 +2439,7 @@ document.addEventListener("click", (e) => {
       rejectionReason: reason,
       nextEligibleDate,
       rejectedAt: serverTimestamp(),
-    }).then(() => { S.admin.rejectingId = null; renderApp(); }).catch(err => { console.error("Error rechazando técnico:", err); alert("No se pudo rechazar: " + (err.message || err.code || "error desconocido")); confirmRejectEl.disabled = false; });
+    }).then(() => { S.admin.rejectingId = null; renderApp(); }).catch(err => { console.error("Error rechazando técnico:", err); alert(plainError("No se pudo rechazar.", err)); confirmRejectEl.disabled = false; });
     return;
   }
 
@@ -2194,7 +2448,7 @@ document.addEventListener("click", (e) => {
     const [id, newStatus] = setNotifStatusEl.getAttribute("data-set-notif-status").split("|");
     setNotifStatusEl.disabled = true;
     updateDoc(doc(db, "solicitudes_clientes", id), { status: newStatus })
-      .catch(err => { console.error("Error actualizando notificación:", err); setNotifStatusEl.disabled = false; });
+      .catch(err => { console.error("Error actualizando notificación:", err); setNotifStatusEl.disabled = false; alert(plainError("No se pudo cambiar el estado.", err)); });
     return;
   }
 
@@ -2220,7 +2474,7 @@ document.addEventListener("click", (e) => {
       .then(() => { S.admin.deletingId = null; })
       .catch(err => {
         console.error("Error eliminando técnico:", err);
-        alert("No se pudo eliminar: " + (err.message || err.code || "error desconocido"));
+        alert(plainError("No se pudo eliminar.", err));
         confirmDeleteTechEl.disabled = false;
       });
     return;
@@ -2279,20 +2533,20 @@ document.addEventListener("click", (e) => {
     const id = resolveReportEl.getAttribute("data-resolve-report");
     resolveReportEl.disabled = true;
     updateDoc(doc(db, "reportes_tecnicos", id), { status: "revisado", resolvedAt: serverTimestamp() })
-      .catch(err => { console.error("Error actualizando reporte:", err); resolveReportEl.disabled = false; });
+      .catch(err => { console.error("Error actualizando reporte:", err); resolveReportEl.disabled = false; alert(plainError("No se pudo marcar como revisado.", err)); });
     return;
   }
 
   const toggleReviewFormEl = e.target.closest("[data-toggle-review-form]");
   if (toggleReviewFormEl) {
-    S.reviewForm.openRequestId = toggleReviewFormEl.getAttribute("data-toggle-review-form");
+    openReviewForm(toggleReviewFormEl.getAttribute("data-toggle-review-form"));
     renderApp();
     return;
   }
 
   const cancelReviewEl = e.target.closest("[data-cancel-review]");
   if (cancelReviewEl) {
-    S.reviewForm.openRequestId = null;
+    openReviewForm(null);
     renderApp();
     return;
   }
@@ -2362,7 +2616,7 @@ document.addEventListener("click", (e) => {
       })
       .catch(err => {
         console.error("Error eliminando cuenta de técnico:", err);
-        alert("No se pudo eliminar tu cuenta: " + (err.message || err.code || "error desconocido"));
+        alert(plainError("No se pudo eliminar tu cuenta.", err));
         confirmDeleteAccountEl.disabled = false;
       });
     return;
@@ -2381,6 +2635,7 @@ document.addEventListener("click", (e) => {
     S.list.svc = "";
     S.list.zone = "";
     S.list.rating = "";
+    delete S.shown.list;
     renderApp();
     return;
   }
@@ -2412,15 +2667,21 @@ document.addEventListener("error", (e) => {
   if (e.target instanceof HTMLImageElement && e.target.hasAttribute("data-hide-on-error")) e.target.remove();
 }, true);
 
+let searchTimer = null;
 document.addEventListener("input", (e) => {
   if (e.target.matches("[data-list-search]")) {
     S.list.search = e.target.value;
-    updateTechResults();
+    delete S.shown.list;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(updateTechResults, 250); // espera a que termine de escribir
   }
   if (e.target.id === "reqDesc") S.request.description = e.target.value;
+  if (e.target.closest("#emailAuthForm") && e.target.name !== "password") S.auth.draft[e.target.name] = e.target.value;
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.matches("[data-list-svc], [data-list-zone], [data-list-rating]")) delete S.shown.list;
+  if (e.target.id === "restoreFile") { readBackupFile(e.target.files[0]); return; }
   if (e.target.matches("[data-list-svc]")) { S.list.svc = e.target.value; renderApp(); }
   if (e.target.matches("[data-list-zone]")) { S.list.zone = e.target.value; renderApp(); }
   if (e.target.matches("[data-list-rating]")) { S.list.rating = e.target.value; renderApp(); }
@@ -2480,7 +2741,7 @@ document.addEventListener("submit", async (e) => {
       renderApp();
     } catch (err) {
       console.error("Error guardando sección de perfil:", err);
-      alert("No se pudo guardar: " + (err.message || err.code || "error desconocido"));
+      alert(plainError("No se pudo guardar.", err));
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Guardar"; }
     }
     return;
@@ -2530,7 +2791,6 @@ document.addEventListener("submit", async (e) => {
       // Técnico activo editando su propia información.
       await updateDoc(doc(db, "tecnicos", existingTech.id), payload);
       S.myTech.saved = true;
-      renderApp();
     } else if (isReapplying) {
       // Reenvío tras un rechazo: vuelve a quedar pendiente de revisión.
       await updateDoc(doc(db, "tecnicos", existingTech.id), {
@@ -2550,10 +2810,11 @@ document.addEventListener("submit", async (e) => {
         submittedByEmail: auth.currentUser.email,
       });
     }
+    renderApp();
   } catch (err) {
     console.error("Error guardando registro en Firestore:", err);
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
-    alert("No se pudo guardar tu información. Revisa tu conexión e intenta de nuevo.");
+    alert(plainError("No se pudo guardar tu información.", err));
   }
 });
 
