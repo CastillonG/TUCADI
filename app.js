@@ -54,6 +54,9 @@ const ICON_BOLT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.8 5.8l2.6 2.6M15.6 15.6l2.6 2.6M18.2 5.8l-2.6 2.6M8.4 15.6l-2.6 2.6"/></svg>`;
 const ICON_KEY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M17 17l2-2M14 14l2-2"/></svg>`;
 const ICON_ROLLER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="11" height="6" rx="1.5"/><path d="M8.5 11v4M6.5 15h4v5h-4z"/></svg>`;
+const ICON_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
+const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4.1A8 8 0 1 1 20 11.5z"/></svg>`;
+const ICON_STAR = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9L3.5 9.7l5.9-.8z"/></svg>`;
 
 const CATEGORIES = [
   { icon: ICON_AC, label: "Aire acondicionado", active: true },
@@ -575,7 +578,7 @@ function DirectoryEmptyHTML(emptyText) {
   if (S.directory.error) {
     return S.auth.user
       ? `<p>No pudimos cargar a los técnicos. Revisa tu conexión y vuelve a abrir la página.</p>`
-      : `<p style="margin-bottom:14px">No pudimos mostrar a los técnicos sin cuenta. Inicia sesión para verlos.</p><button class="btn btn-navy" data-login>Iniciar sesión</button>`;
+      : `<p style="margin-bottom:16px">No pudimos mostrar a los técnicos sin cuenta. Inicia sesión para verlos.</p><button class="btn btn-navy" data-login>Iniciar sesión</button>`;
   }
   return `<p>${emptyText}</p>`;
 }
@@ -698,24 +701,24 @@ function LoginGateHTML() {
   const mode = S.auth.mode === "signup" ? "signup" : "signin";
   return `
   <div class="login-gate">
-    <div class="login-card">
+    <div class="login-card glass">
       <div class="login-logo">TUCA<span>DI</span></div>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:20px">Técnicos locales de confianza · Hermosillo</p>
-      ${S.auth.reason ? `<p style="font-size:14px;color:var(--mid);margin-bottom:18px;line-height:1.6">${esc(S.auth.reason)}</p>` : ""}
+      <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:24px">Técnicos locales de confianza · Hermosillo</p>
+      ${S.auth.reason ? `<p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:16px;line-height:1.6">${esc(S.auth.reason)}</p>` : ""}
 
       <div class="auth-toggle">
         <button type="button" class="auth-toggle-btn ${mode === "signin" ? "active" : ""}" data-auth-mode="signin">Iniciar sesión</button>
         <button type="button" class="auth-toggle-btn ${mode === "signup" ? "active" : ""}" data-auth-mode="signup">Crear cuenta</button>
       </div>
 
-      ${S.auth.error ? `<div class="alert al-warn" style="margin:14px 0">${esc(S.auth.error)}</div>` : ""}
+      ${S.auth.error ? `<div class="alert al-warn" style="margin:16px 0">${esc(S.auth.error)}</div>` : ""}
 
       <form id="emailAuthForm" style="text-align:left;margin-top:16px">
         ${mode === "signup" ? `<div style="margin-bottom:12px"><label class="lbl">Nombre completo</label><input class="inp" name="name" placeholder="Tu nombre" required></div>` : ""}
         <div style="margin-bottom:12px"><label class="lbl">Correo electrónico</label><input class="inp" name="email" type="email" placeholder="tucorreo@ejemplo.com" required></div>
         <div style="margin-bottom:8px"><label class="lbl">Contraseña</label><input class="inp" name="password" type="password" placeholder="Mínimo 6 caracteres" minlength="6" required></div>
-        ${mode === "signin" ? `<button type="button" class="btn btn-ghost" style="padding:0;font-size:12px;margin-bottom:14px" id="forgotPasswordBtn">¿Olvidaste tu contraseña?</button>` : `<div style="margin-bottom:14px"></div>`}
-        <button type="submit" class="btn btn-navy full" style="padding:13px" aria-disabled="${S.auth.emailBusy}">${S.auth.emailBusy ? "Un momento..." : (mode === "signin" ? "Iniciar sesión" : "Crear cuenta")}</button>
+        ${mode === "signin" ? `<button type="button" class="btn btn-ghost" style="padding:0;font-size:var(--t-xs);margin-bottom:16px" id="forgotPasswordBtn">¿Olvidaste tu contraseña?</button>` : `<div style="margin-bottom:16px"></div>`}
+        <button type="submit" class="btn btn-navy full" style="padding:12px" aria-disabled="${S.auth.emailBusy}">${S.auth.emailBusy ? "Un momento..." : (mode === "signin" ? "Iniciar sesión" : "Crear cuenta")}</button>
       </form>
 
       <div class="auth-divider"><span>o</span></div>
@@ -723,8 +726,8 @@ function LoginGateHTML() {
       <button class="btn-google" id="googleSignInBtn" aria-disabled="${S.auth.signingIn}">
         ${GOOGLE_SVG} ${S.auth.signingIn ? "Conectando..." : "Continuar con Google"}
       </button>
-      <p style="font-size:11px;color:var(--muted);margin-top:18px">Al continuar aceptas usar tu cuenta solo para identificarte en TUCADI.</p>
-      <button type="button" class="btn btn-ghost" style="margin-top:10px;font-size:13px" data-login-back>← Volver sin iniciar sesión</button>
+      <p style="font-size:var(--t-xs);color:var(--muted);margin-top:16px">Al continuar aceptas usar tu cuenta solo para identificarte en TUCADI.</p>
+      <button type="button" class="btn btn-ghost" style="margin-top:8px;font-size:var(--t-sm)" data-login-back>← Volver sin iniciar sesión</button>
     </div>
   </div>`;
 }
@@ -742,13 +745,13 @@ function NavHTML() {
     <div style="position:relative">
       <button class="user-chip" id="userMenuBtn" aria-label="Tu cuenta" aria-expanded="${S.auth.menuOpen}">
         <span class="user-av">${esc(initialsOf(user.displayName || user.email))}${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" data-hide-on-error>` : ""}</span>
-        <span class="hide-mobile" style="font-size:13px;font-weight:600;color:var(--navy)">${esc((user.displayName || "").split(" ")[0] || "Cuenta")}</span>
+        <span class="hide-mobile" style="font-size:var(--t-sm);font-weight:600;color:var(--navy)">${esc((user.displayName || "").split(" ")[0] || "Cuenta")}</span>
       </button>
       ${S.auth.menuOpen ? `
         <div class="user-menu">
-          <div style="padding:10px 14px;border-bottom:1px solid var(--border)">
-            <div style="font-size:13px;font-weight:600;color:var(--navy)">${esc(user.displayName || "")}</div>
-            <div style="font-size:12px;color:var(--muted)">${esc(user.email || "")}</div>
+          <div style="padding:8px 16px;border-bottom:1px solid var(--border)">
+            <div style="font-size:var(--t-sm);font-weight:600;color:var(--navy)">${esc(user.displayName || "")}</div>
+            <div style="font-size:var(--t-xs);color:var(--muted)">${esc(user.email || "")}</div>
           </div>
           <button id="signOutBtn">Cerrar sesión</button>
         </div>` : ""}
@@ -766,7 +769,7 @@ function NavHTML() {
     </button>` : "";
 
   return `
-  <nav class="nav">
+  <nav class="nav glass ${S.page === "home" ? "nav-over" : ""}">
     <div class="nav-in">
       <button class="logo" data-nav="home">TUCA<span>DI</span></button>
       <div class="nl" style="align-items:center">
@@ -795,45 +798,38 @@ function FooterHTML() {
   <footer class="foot"><div class="foot-in">
     <div>
       <div class="flogo">TUCA<span>DI</span></div>
-      <p style="font-size:13px;margin-top:6px">Técnicos locales de confianza · Hermosillo, Sonora</p>
+      <p style="font-size:var(--t-sm);margin-top:8px">Técnicos locales de confianza · Hermosillo, Sonora</p>
     </div>
     <div style="display:flex;gap:4px;flex-wrap:wrap">
-      ${links.map(([l, p]) => `<button class="btn btn-ghost" style="color:rgba(255,255,255,.6);font-size:13px" data-nav="${p}">${l}</button>`).join("")}
+      ${links.map(([l, p]) => `<button class="btn btn-ghost" style="color:rgba(255,255,255,.6);font-size:var(--t-sm)" data-nav="${p}">${l}</button>`).join("")}
     </div>
-    <p style="font-size:12px;width:100%;text-align:center;border-top:1px solid rgba(255,255,255,.1);padding-top:16px;margin-top:4px">
+    <p style="font-size:var(--t-xs);width:100%;text-align:center;border-top:1px solid rgba(255,255,255,.1);padding-top:16px;margin-top:4px">
       © 2026 TUCADI · Hermosillo, Sonora, México · Fase de validación, sin costo
     </p>
   </div></footer>`;
 }
 
 function TechCardHTML(tech) {
-  const expBadge = tech.experienceYears ? `${tech.experienceYears} años` : (tech.experienceLabel || "Nuevo");
+  const expBadge = tech.experienceYears ? `${tech.experienceYears} años` : tech.experienceLabel;
   const ratingBlock = tech.rating != null
-    ? `${starsHTML(tech.rating, 13)}
-       <span style="font-weight:700;font-size:13px;color:var(--navy)">${tech.rating}</span>
-       <span style="font-size:12px;color:var(--muted)">(${tech.reviewCount})</span>`
-    : `<span class="badge b-green" style="font-size:11px">Nuevo en TUCADI</span>`;
+    ? `<strong>${tech.rating}</strong> ${starsHTML(tech.rating, 16)} <span>(${tech.reviewCount})</span>`
+    : `<span class="badge b-green">Nuevo en TUCADI</span>`;
   return `
-  <div class="card" style="padding:20px">
-    <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:14px">
+  <div class="card tech-card">
+    <div class="tech-top">
       <div class="av" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
-      <div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
-          <h3 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);line-height:1.2">${esc(tech.name)}</h3>
-          <span class="badge b-amber" style="flex-shrink:0;font-size:11px">${esc(expBadge)}</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
-          ${ratingBlock}
-        </div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px">📍 ${esc(tech.zone)}</div>
+      <div class="tech-id">
+        <h3>${esc(tech.name)}</h3>
+        <div class="tech-rating">${ratingBlock}</div>
       </div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px">
+    <p class="tech-meta">${esc([tech.zone, expBadge && `${expBadge} de experiencia`].filter(Boolean).join(" · "))}</p>
+    <div class="tech-tags">
       ${tech.services.map(s => `<span class="stag">${esc(s)}</span>`).join("")}
     </div>
-    <div style="display:flex;gap:10px">
-      <button class="btn btn-amber full" style="flex:1;padding:12px 16px;font-size:14px" data-nav="eval" data-id="${tech.id}">Solicitar</button>
-      <button class="btn btn-outline" style="flex-shrink:0;padding:12px 14px" data-nav="profile" data-id="${tech.id}">Perfil</button>
+    <div class="tech-actions">
+      <button class="btn btn-amber" data-nav="eval" data-id="${tech.id}">Solicitar</button>
+      <button class="btn btn-outline" data-nav="profile" data-id="${tech.id}">Perfil</button>
     </div>
   </div>`;
 }
@@ -843,8 +839,7 @@ function CategoriesHTML() {
   return `
   <section class="sec-sm" style="padding-bottom:8px">
     <div class="con">
-      <p style="font-size:11px;font-weight:700;color:var(--amber-dark);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px">Categorías</p>
-      <h2 style="font-family:var(--fd);font-size:clamp(19px,3vw,24px);font-weight:700;color:var(--navy);margin-bottom:18px">Explora por servicio</h2>
+      <h2 style="font-family:var(--fd);font-size:var(--t-2xl);font-weight:700;color:var(--navy);margin-bottom:16px">Explora por servicio</h2>
       <div class="cat-scroll">
         ${CATEGORIES.map(c => `
           <button class="cat-card" ${c.active ? `data-nav="list"` : "disabled"}>
@@ -860,42 +855,34 @@ function CategoriesHTML() {
 // ─── HOME PAGE ────────────────────────────────────────────────────────────────────
 function HomeHTML() {
   const bullets = [
-    { i: "📍", t: "Técnicos locales", d: "Todos en Hermosillo. Sin intermediarios." },
-    { i: "💬", t: "Contacto directo por WhatsApp", d: "Le escribes al técnico y coordinan precio y fecha entre ustedes." },
-    { i: "⭐", t: "Reseñas reales", d: "De personas que ya contrataron el servicio." },
+    { i: ICON_PIN, t: "Técnicos locales", d: "Todos en Hermosillo. Sin intermediarios." },
+    { i: ICON_CHAT, t: "Contacto directo por WhatsApp", d: "Le escribes al técnico y coordinan precio y fecha entre ustedes." },
+    { i: ICON_STAR, t: "Reseñas reales", d: "De personas que ya contrataron el servicio." },
   ];
   return `
   <div>
-    <section style="background:linear-gradient(135deg,var(--navy) 0%,#1e3a5f 100%);padding:84px 16px 68px;position:relative;overflow:hidden">
-      <div style="position:absolute;inset:0;background-image:radial-gradient(circle at 70% 50%,rgba(212,134,11,.08) 0%,transparent 60%);pointer-events:none"></div>
-      <div class="con" style="position:relative">
-        <div style="max-width:640px">
-          <div class="badge b-amber" style="margin-bottom:18px;font-size:12px;color:var(--amber-light)">🌡️ Hermosillo, Sonora</div>
-          <h1 style="font-family:var(--fd);font-size:clamp(30px,5vw,52px);font-weight:700;color:white;line-height:1.15;letter-spacing:-1px;margin-bottom:16px">
-            Encuentra técnicos de aire acondicionado <span style="color:var(--amber-light)">confiables</span> en Hermosillo
-          </h1>
-          <p style="font-size:clamp(14px,2vw,16px);color:rgba(255,255,255,.75);margin-bottom:28px;line-height:1.7;max-width:460px">
-            Compara técnicos, revisa reseñas reales y solicita una evaluación. El técnico te responde directo por WhatsApp.
-          </p>
-          <div style="display:flex;flex-direction:column;gap:12px;max-width:320px">
-            <button class="btn btn-amber full" style="font-size:15px;padding:15px" data-nav="list">Ver técnicos disponibles →</button>
-            <button class="btn btn-outline full" style="background:transparent;color:white;border-color:rgba(255,255,255,.3)" data-nav="how">¿Cómo funciona TUCADI?</button>
-          </div>
+    <section class="hero">
+      <div class="con hero-in">
+        <h1>Tu aire, en manos <em>confiables</em></h1>
+        <p class="hero-sub">Encuentra técnicos de aire acondicionado en Hermosillo, revisa reseñas reales y solicita una evaluación por WhatsApp.</p>
+        <div class="hero-actions">
+          <button class="btn btn-amber btn-lg" data-nav="list">Ver técnicos disponibles</button>
+          <button class="btn btn-glass btn-lg" data-nav="how">¿Cómo funciona TUCADI?</button>
         </div>
       </div>
     </section>
 
     ${CategoriesHTML()}
 
-    <section class="sec-sm" style="background:var(--bg-warm);border-bottom:1px solid var(--border)">
+    <section class="sec-sm">
       <div class="con">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px">
           ${bullets.map(b => `
-            <div style="display:flex;gap:14px;align-items:flex-start">
-              <div style="font-size:26px;flex-shrink:0">${b.i}</div>
+            <div style="display:flex;gap:16px;align-items:flex-start">
+              <div class="bullet-icon">${b.i}</div>
               <div>
-                <div style="font-family:var(--fd);font-size:15px;font-weight:600;color:var(--navy);margin-bottom:3px">${b.t}</div>
-                <div style="font-size:13px;color:var(--mid);line-height:1.6">${b.d}</div>
+                <div style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:4px">${b.t}</div>
+                <div style="font-size:var(--t-sm);color:var(--mid);line-height:1.6">${b.d}</div>
               </div>
             </div>`).join("")}
         </div>
@@ -906,35 +893,34 @@ function HomeHTML() {
       <div class="con">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;gap:12px">
           <div>
-            <p style="font-size:11px;font-weight:700;color:var(--amber-dark);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px">Aire acondicionado · Hermosillo</p>
-            <h2 style="font-family:var(--fd);font-size:clamp(22px,3.5vw,30px);font-weight:700;color:var(--navy)">Técnicos destacados</h2>
+            <h2 style="font-family:var(--fd);font-size:var(--t-2xl);font-weight:700;color:var(--navy)">Técnicos destacados</h2>
           </div>
           <button class="btn btn-outline" data-nav="list">Ver todos →</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
           ${S.activeTechs.length > 0
             ? S.activeTechs.slice(0, 3).map(t => TechCardHTML(t)).join("")
-            : `<div class="card-flat" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:13px;grid-column:1/-1">${DirectoryEmptyHTML("Todavía no hay técnicos activos en la plataforma. ¡Sé el primero en registrarte!")}</div>`
+            : `<div class="card-flat" style="padding:32px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm);grid-column:1/-1">${DirectoryEmptyHTML("Todavía no hay técnicos activos en la plataforma. ¡Sé el primero en registrarte!")}</div>`
           }
         </div>
       </div>
     </section>
 
-    <section class="sec-sm" style="background:var(--bg-warm);border-bottom:1px solid var(--border)">
-      <div class="con" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">
+    <section class="sec-sm">
+      <div class="con" style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap">
         <div>
-          <h2 style="font-family:var(--fd);font-size:clamp(18px,3vw,26px);font-weight:600;color:var(--navy);margin-bottom:8px">Estamos en fase de prueba</h2>
-          <p style="font-size:14px;color:var(--mid);max-width:460px;line-height:1.7">TUCADI no cobra nada todavía. Estamos validando si este modelo ayuda a clientes y técnicos antes de construir pagos y comisiones.</p>
+          <h2 style="font-family:var(--fd);font-size:var(--t-2xl);font-weight:600;color:var(--navy);margin-bottom:8px">Estamos en fase de prueba</h2>
+          <p style="font-size:var(--t-sm);color:var(--mid);max-width:460px;line-height:1.7">TUCADI no cobra nada todavía. Estamos validando si este modelo ayuda a clientes y técnicos antes de construir pagos y comisiones.</p>
         </div>
         <button class="btn btn-navy" style="flex-shrink:0" data-nav="how">Ver cómo funciona</button>
       </div>
     </section>
 
-    <section class="sec-sm" style="background:linear-gradient(135deg,var(--navy) 0%,#1e3a5f 100%)">
-      <div class="con" style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">
+    <section class="sec cta-scene">
+      <div class="con" style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap">
         <div>
-          <h2 style="font-family:var(--fd);font-size:clamp(16px,3vw,24px);font-weight:600;color:white;margin-bottom:8px">Hoy: aire acondicionado.<br>Mañana: todos los servicios locales.</h2>
-          <p style="font-size:13px;color:rgba(255,255,255,.65);max-width:400px;line-height:1.7">TUCADI comienza en Hermosillo con técnicos de minisplit. Pronto más categorías. La plataforma local de confianza para tu hogar.</p>
+          <h2 style="font-family:var(--fd);font-size:var(--t-2xl);font-weight:600;color:white;margin-bottom:8px">Hoy: aire acondicionado.<br>Mañana: todos los servicios locales.</h2>
+          <p style="font-size:var(--t-sm);color:rgba(255,255,255,.65);max-width:400px;line-height:1.7">TUCADI comienza en Hermosillo con técnicos de minisplit. Pronto más categorías. La plataforma local de confianza para tu hogar.</p>
         </div>
         <button class="btn btn-amber" style="flex-shrink:0" data-nav="signup">Únete como técnico</button>
       </div>
@@ -959,38 +945,38 @@ function HowHTML() {
   ];
   return `
   <div>
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:32px 16px">
+    <div class="page-head">
       <div class="con" style="max-width:700px">
-        <h1 style="font-family:var(--fd);font-size:clamp(24px,4vw,36px);font-weight:700;color:var(--navy);margin-bottom:8px">¿Cómo funciona TUCADI?</h1>
-        <p style="font-size:14px;color:var(--mid);line-height:1.7">Un proceso claro para clientes y técnicos, en su versión más simple.</p>
+        <h1>¿Cómo funciona TUCADI?</h1>
+        <p>Un proceso claro para clientes y técnicos, en su versión más simple.</p>
       </div>
     </div>
 
-    <div class="sec" style="padding-top:36px">
+    <div class="sec" style="padding-top:32px">
       <div class="con" style="max-width:700px">
 
-        <div class="alert al-info" style="margin-bottom:28px">💡 Fase de validación: TUCADI no cobra nada todavía — ni fee de plataforma ni comisión. Estamos probando si el modelo funciona antes de construir esa parte.</div>
+        <div class="alert al-info" style="margin-bottom:32px">💡 Fase de validación: TUCADI no cobra nada todavía — ni fee de plataforma ni comisión. Estamos probando si el modelo funciona antes de construir esa parte.</div>
 
-        <h2 style="font-family:var(--fd);font-size:20px;font-weight:700;color:var(--navy);margin-bottom:20px">Para clientes</h2>
+        <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:24px">Para clientes</h2>
 
         ${steps.map((s, i) => `
-          <div style="display:flex;gap:18px;margin-bottom:24px">
+          <div style="display:flex;gap:16px;margin-bottom:24px">
             <div style="display:flex;flex-direction:column;align-items:center">
-              <div style="width:34px;height:34px;border-radius:50%;background:var(--navy);color:white;display:flex;align-items:center;justify-content:center;font-family:var(--fd);font-weight:700;font-size:13px;flex-shrink:0">${s.n}</div>
-              ${i < steps.length - 1 ? `<div style="width:2px;flex:1;min-height:20px;background:var(--border);margin-top:6px"></div>` : ""}
+              <div style="width:34px;height:34px;border-radius:50%;background:var(--navy);color:white;display:flex;align-items:center;justify-content:center;font-family:var(--fd);font-weight:700;font-size:var(--t-sm);flex-shrink:0">${s.n}</div>
+              ${i < steps.length - 1 ? `<div style="width:2px;flex:1;min-height:20px;background:var(--border);margin-top:8px"></div>` : ""}
             </div>
-            <div style="flex:1;padding-bottom:6px">
-              <h3 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);margin-bottom:5px">${s.t}</h3>
-              <p style="font-size:14px;color:var(--mid);line-height:1.7">${s.b}</p>
+            <div style="flex:1;padding-bottom:8px">
+              <h3 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:4px">${s.t}</h3>
+              <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">${s.b}</p>
             </div>
           </div>`).join("")}
 
         <div class="divider" style="margin:32px 0"></div>
 
-        <h2 style="font-family:var(--fd);font-size:20px;font-weight:700;color:var(--navy);margin-bottom:16px">Para técnicos</h2>
-        <div class="card-flat" style="padding:20px 22px;margin-bottom:28px">
+        <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:16px">Para técnicos</h2>
+        <div class="card-flat" style="padding:24px 24px;margin-bottom:32px">
           ${techBullets.map(t => `
-            <div style="display:flex;gap:10px;font-size:14px;color:var(--mid);margin-bottom:10px">
+            <div style="display:flex;gap:8px;font-size:var(--t-sm);color:var(--mid);margin-bottom:8px">
               <span style="color:var(--green);font-weight:700">✓</span><span>${t}</span>
             </div>`).join("")}
         </div>
@@ -1021,14 +1007,14 @@ function TechResultsHTML() {
   if (list.length === 0) {
     const noneAtAll = allTechnicians().length === 0;
     return `
-      <div style="text-align:center;padding:60px 0;color:var(--muted)">
-        <div style="font-size:40px;margin-bottom:12px">🔍</div>
+      <div style="text-align:center;padding:64px 0;color:var(--muted)">
+        <div style="font-size:var(--t-2xl);margin-bottom:12px">🔍</div>
         ${noneAtAll ? DirectoryEmptyHTML("Todavía no hay técnicos registrados en TUCADI.") : "<p>No se encontraron técnicos con esos filtros.</p>"}
         ${noneAtAll ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-filter-clear>Limpiar filtros</button>`}
       </div>`;
   }
   return `
-    <p style="font-size:13px;color:var(--muted);margin-bottom:16px">${list.length} técnico${list.length !== 1 ? "s" : ""} encontrado${list.length !== 1 ? "s" : ""}</p>
+    <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:16px">${list.length} técnico${list.length !== 1 ? "s" : ""} encontrado${list.length !== 1 ? "s" : ""}</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
       ${list.map(t => TechCardHTML(t)).join("")}
     </div>`;
@@ -1040,29 +1026,29 @@ function ListHTML() {
   const active = [S.list.svc, S.list.zone, S.list.rating].filter(Boolean).length;
   return `
   <div>
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
+    <div class="page-head">
       <div class="con">
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
           <span class="badge b-navy">Aire acondicionado</span>
-          <span style="font-size:13px;color:var(--muted)">· Hermosillo</span>
+          <span style="font-size:var(--t-sm)">· Hermosillo</span>
         </div>
-        <h1 style="font-family:var(--fd);font-size:clamp(25px,5vw,32px);font-weight:700;color:var(--navy);margin-bottom:4px">Técnicos disponibles</h1>
-        <p style="font-size:13px;color:var(--mid)">${all.length > 0 ? `${all.length} técnico${all.length !== 1 ? "s" : ""}` : "&nbsp;"}</p>
+        <h1>Técnicos disponibles</h1>
+        <p>${all.length > 0 ? `${all.length} técnico${all.length !== 1 ? "s" : ""}` : "&nbsp;"}</p>
       </div>
     </div>
 
-    <div style="background:white;border-bottom:1px solid var(--border);position:sticky;top:56px;z-index:90">
+    <div class="filter-bar glass">
       <div class="con" style="padding:12px 16px">
-        <div style="display:flex;gap:10px;align-items:center">
+        <div style="display:flex;gap:8px;align-items:center">
           <input class="inp" placeholder="🔍  Buscar técnico..." data-list-search value="${esc(S.list.search)}" style="flex:1">
-          <button class="btn btn-outline" style="flex-shrink:0;padding:11px 14px;position:relative;gap:6px" data-filter-toggle>
+          <button class="btn btn-outline" style="flex-shrink:0;padding:12px 16px;position:relative;gap:8px" data-filter-toggle>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
             Filtros
-            ${active > 0 ? `<span style="position:absolute;top:-6px;right:-6px;background:var(--amber);color:var(--navy);border-radius:50%;width:18px;height:18px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center">${active}</span>` : ""}
+            ${active > 0 ? `<span style="position:absolute;top:-6px;right:-6px;background:var(--amber);color:var(--navy);border-radius:50%;width:18px;height:18px;font-size:var(--t-xs);font-weight:700;display:flex;align-items:center;justify-content:center">${active}</span>` : ""}
           </button>
         </div>
         ${S.list.open ? `
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
             <select class="sel" data-list-svc>
               <option value="">Todos los servicios</option>
               ${["Instalación", "Reparación", "Mantenimiento"].map(o => `<option ${S.list.svc === o ? "selected" : ""}>${o}</option>`).join("")}
@@ -1077,12 +1063,12 @@ function ListHTML() {
               <option value="4.5" ${S.list.rating === "4.5" ? "selected" : ""}>4.5+ ⭐</option>
               <option value="4.0" ${S.list.rating === "4.0" ? "selected" : ""}>4.0+ ⭐</option>
             </select>
-            ${active > 0 ? `<button class="btn btn-outline" style="font-size:13px;padding:10px 14px" data-filter-clear>✕ Limpiar</button>` : ""}
+            ${active > 0 ? `<button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-filter-clear>✕ Limpiar</button>` : ""}
           </div>` : ""}
       </div>
     </div>
 
-    <div style="padding:20px 16px 56px">
+    <div style="padding:24px 16px 56px">
       <div class="con" id="techResults">
         ${TechResultsHTML()}
       </div>
@@ -1092,7 +1078,7 @@ function ListHTML() {
 
 function TechMissingHTML() {
   return `
-  <div style="padding:60px 16px;text-align:center;color:var(--muted)">
+  <div style="padding:64px 16px;text-align:center;color:var(--muted)">
     ${DirectoryEmptyHTML("Este técnico ya no está disponible.")}
     ${S.directory.loading ? "" : `<button class="btn btn-outline" style="margin-top:16px" data-nav="list">Ver técnicos</button>`}
   </div>`;
@@ -1106,7 +1092,7 @@ function RequestHTML() {
   const contactFailed = S.contact.techId === tech.id && S.contact.error;
   const sendButton = !S.auth.user ? `
         <button class="btn btn-wa-lg" data-login-to-request>${WA_SVG} Enviar por WhatsApp</button>
-        <p style="font-size:12px;color:var(--mid);text-align:center;margin-top:12px">Para enviarla te pediremos iniciar sesión o crear tu cuenta. Lo que escribiste no se pierde.</p>`
+        <p style="font-size:var(--t-xs);color:var(--mid);text-align:center;margin-top:12px">Para enviarla te pediremos iniciar sesión o crear tu cuenta. Lo que escribiste no se pierde.</p>`
     : contactFailed ? `
         <div class="alert al-warn" style="margin-bottom:12px">No pudimos cargar el WhatsApp de este técnico.</div>
         <button class="btn btn-outline full" data-retry-contact="${tech.id}">Intentar de nuevo</button>` : `
@@ -1114,48 +1100,48 @@ function RequestHTML() {
 
   return `
   <div>
-    <div style="padding:13px 16px;background:white;border-bottom:1px solid var(--border)">
-      <div class="con"><button class="btn btn-ghost" style="padding:0;gap:5px;color:var(--mid);font-size:14px" data-nav="profile" data-id="${tech.id}">← Volver al perfil</button></div>
+    <div class="back-bar">
+      <div class="con"><button class="btn btn-ghost" style="padding:0;gap:4px;color:var(--mid);font-size:var(--t-sm)" data-nav="profile" data-id="${tech.id}">← Volver al perfil</button></div>
     </div>
 
     <div style="padding:24px 16px 56px">
       <div class="con" style="max-width:540px">
 
-        <div style="display:flex;gap:14px;align-items:center;margin-bottom:24px;background:var(--bg-warm);border-radius:var(--rs);padding:14px 16px;border:1px solid var(--border)">
+        <div style="display:flex;gap:16px;align-items:center;margin-bottom:24px;background:var(--bg-warm);border-radius:var(--rs);padding:16px 16px;border:1px solid var(--border)">
           <div class="av" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
           <div>
-            <div style="font-family:var(--fd);font-weight:600;color:var(--navy);font-size:15px">${esc(tech.name)}</div>
-            <div style="font-size:13px;color:var(--muted)">${tech.rating != null ? "⭐ " + tech.rating + " · " : ""}${esc(tech.zone)}</div>
+            <div style="font-family:var(--fd);font-weight:600;color:var(--navy);font-size:var(--t-md)">${esc(tech.name)}</div>
+            <div style="font-size:var(--t-sm);color:var(--muted)">${tech.rating != null ? "⭐ " + tech.rating + " · " : ""}${esc(tech.zone)}</div>
           </div>
         </div>
 
-        <h2 style="font-family:var(--fd);font-size:23px;font-weight:700;color:var(--navy);margin-bottom:6px">Cuéntanos qué necesitas</h2>
-        <p style="font-size:14px;color:var(--mid);margin-bottom:20px;line-height:1.6">Arma tu solicitud y te conectamos directo por WhatsApp con ${esc(tech.name.split(" ")[0])}.</p>
+        <h2 style="font-family:var(--fd);font-size:var(--t-xl);font-weight:700;color:var(--navy);margin-bottom:8px">Cuéntanos qué necesitas</h2>
+        <p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:24px;line-height:1.6">Arma tu solicitud y te conectamos directo por WhatsApp con ${esc(tech.name.split(" ")[0])}.</p>
 
         ${tech.jobs && tech.jobs.length > 0 ? `
         <label class="lbl">¿Qué tipo de servicio necesitas? (opcional)</label>
-        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px">
           ${tech.jobs.map(j => {
             const sel = S.request.selectedJob === j.id;
             return `
             <div class="job-row ${sel ? "selected" : ""}" data-toggle-request-job="${j.id}">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
                 <div style="flex:1">
-                  <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(j.name)}</div>
-                  <div style="font-size:13px;color:var(--mid);margin-top:3px">${esc(j.desc)}</div>
+                  <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(j.name)}</div>
+                  <div style="font-size:var(--t-sm);color:var(--mid);margin-top:4px">${esc(j.desc)}</div>
                 </div>
-                <div style="font-family:var(--fd);font-weight:800;font-size:15px;color:var(--navy);flex-shrink:0">${fmt(j.price)}</div>
+                <div style="font-family:var(--fd);font-weight:800;font-size:var(--t-md);color:var(--navy);flex-shrink:0">${fmt(j.price)}</div>
               </div>
             </div>`;
           }).join("")}
         </div>
-        <p style="font-size:11px;color:var(--muted);margin-top:-12px;margin-bottom:20px">Precio de referencia del técnico. Lo confirman entre ustedes por WhatsApp.</p>` : ""}
+        <p style="font-size:var(--t-xs);color:var(--muted);margin-top:-12px;margin-bottom:24px">Precio de referencia del técnico. Lo confirman entre ustedes por WhatsApp.</p>` : ""}
 
         <label class="lbl">Describe el problema (opcional, pero ayuda)</label>
-        <textarea class="inp" id="reqDesc" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:20px">${esc(S.request.description)}</textarea>
+        <textarea class="inp" id="reqDesc" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:24px">${esc(S.request.description)}</textarea>
 
         ${sendButton}
-        <p style="font-size:12px;color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico.</p>
+        <p style="font-size:var(--t-xs);color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico.</p>
       </div>
     </div>
   </div>`;
@@ -1171,83 +1157,83 @@ function ProfileHTML() {
 
   const ratingHeaderBlock = tech.rating != null ? `
     ${starsHTML(tech.rating, 14)}
-    <span style="font-weight:700;font-size:14px;color:var(--navy)">${tech.rating}</span>
-    <span style="font-size:13px;color:var(--muted)">(${tech.reviewCount} reseñas)</span>` : `
+    <span style="font-weight:700;font-size:var(--t-lg)">${tech.rating}</span>
+    <span style="font-size:var(--t-sm)">(${tech.reviewCount} reseñas)</span>` : `
     <span class="badge b-green">Nuevo en TUCADI</span>`;
 
   const jobsBlock = (tech.jobs && tech.jobs.length > 0) ? `
-    <div class="card-flat" style="padding:18px 20px;margin-bottom:16px">
-      <h2 style="font-family:var(--fd);font-size:19px;font-weight:600;color:var(--navy);margin-bottom:4px">Trabajos y precios de referencia</h2>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:16px">Precios definidos por el técnico. Se confirman directo con él por WhatsApp.</p>
+    <div class="card-flat" style="padding:16px 24px;margin-bottom:16px">
+      <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:600;color:var(--navy);margin-bottom:4px">Trabajos y precios de referencia</h2>
+      <p style="font-size:var(--t-xs);color:var(--muted);margin-bottom:16px">Precios definidos por el técnico. Se confirman directo con él por WhatsApp.</p>
       <div style="display:flex;flex-direction:column;gap:12px">
         ${tech.jobs.map(j => {
           const sel = selJob === j.id;
           return `
           <div class="job-row ${sel ? "selected" : ""}" data-toggle-job="${j.id}">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
               <div style="flex:1">
-                <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(j.name)}</div>
-                <div style="font-size:13px;color:var(--mid);margin-top:3px;line-height:1.5">${esc(j.desc)}</div>
+                <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(j.name)}</div>
+                <div style="font-size:var(--t-sm);color:var(--mid);margin-top:4px;line-height:1.5">${esc(j.desc)}</div>
               </div>
-              <div style="font-family:var(--fd);font-weight:800;font-size:17px;color:var(--navy);flex-shrink:0">${fmt(j.price)}</div>
+              <div style="font-family:var(--fd);font-weight:800;font-size:var(--t-md);color:var(--navy);flex-shrink:0">${fmt(j.price)}</div>
             </div>
             ${sel ? `
               <div style="margin-top:12px">
-                <button class="btn btn-amber full" style="font-size:14px;padding:12px" data-nav="eval" data-id="${tech.id}">Solicitar este servicio →</button>
+                <button class="btn btn-amber full" style="font-size:var(--t-sm);padding:12px" data-nav="eval" data-id="${tech.id}">Solicitar este servicio →</button>
               </div>` : ""}
           </div>`;
         }).join("")}
       </div>
     </div>` : `
-    <div class="card-flat" style="padding:18px 20px;margin-bottom:16px">
-      <h2 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);margin-bottom:6px">Trabajos y precios</h2>
-      <p style="font-size:13px;color:var(--mid);line-height:1.6">Este técnico aún no ha definido precios de referencia. Solicita una cotización directa y él te la envía por WhatsApp.</p>
+    <div class="card-flat" style="padding:16px 24px;margin-bottom:16px">
+      <h2 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:8px">Trabajos y precios</h2>
+      <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.6">Este técnico aún no ha definido precios de referencia. Solicita una cotización directa y él te la envía por WhatsApp.</p>
     </div>`;
 
   const statsBlock = tech.rating != null ? `
-    <div class="card-flat" style="padding:16px 20px;margin-bottom:16px">
+    <div class="card-flat" style="padding:16px 24px;margin-bottom:16px">
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center">
         ${[["⭐ " + tech.rating, "Calificación"], [tech.reviewCount, "Reseñas"], [(tech.experienceYears ? tech.experienceYears + " años" : (tech.experienceLabel || "—")), "Experiencia"]].map(([v, l]) => `
-          <div><div style="font-family:var(--fd);font-size:17px;font-weight:700;color:var(--navy)">${v}</div><div style="font-size:11px;color:var(--muted);margin-top:2px">${l}</div></div>`).join("")}
+          <div><div style="font-family:var(--fd);font-size:var(--t-md);font-weight:700;color:var(--navy)">${v}</div><div style="font-size:var(--t-xs);color:var(--muted);margin-top:2px">${l}</div></div>`).join("")}
       </div>
     </div>` : "";
 
   const reviewsData = (S.profileReviews.techId === tech.id) ? S.profileReviews : { list: [], loading: true };
 
   const reviewsListBlock = reviewsData.loading ? `
-    <div class="card-flat" style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Cargando reseñas…</div>`
+    <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Cargando reseñas…</div>`
     : reviewsData.list.length === 0 ? `
-    <div class="card-flat" style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Este técnico todavía no tiene reseñas.</div>`
+    <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Este técnico todavía no tiene reseñas.</div>`
     : `
     <div style="display:flex;flex-direction:column;gap:12px">
       ${reviewsData.list.map(r => `
-        <div class="card-flat" style="padding:15px 18px">
-          <div style="display:flex;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:6px">
-            <span style="font-weight:600;font-size:14px;color:var(--navy)">${esc(r.clientName || "Cliente")}</span>
+        <div class="card-flat" style="padding:16px 16px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+            <span style="font-weight:600;font-size:var(--t-sm);color:var(--navy)">${esc(r.clientName || "Cliente")}</span>
             ${starsHTML(r.rating, 13)}
           </div>
-          ${r.comment ? `<p style="font-size:13px;color:var(--mid);line-height:1.7">${esc(r.comment)}</p>` : ""}
+          ${r.comment ? `<p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">${esc(r.comment)}</p>` : ""}
         </div>`).join("")}
     </div>`;
 
   const reviewsBlock = `
-    <h2 style="font-family:var(--fd);font-size:19px;font-weight:600;color:var(--navy);margin-bottom:14px">Reseñas ${tech.reviewCount > 0 ? `(${tech.reviewCount})` : ""}</h2>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Solo dejan reseña clientes que contactaron a este técnico por TUCADI, cuando los dos confirman que el trabajo terminó.</p>
+    <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:600;color:var(--navy);margin-bottom:16px">Reseñas ${tech.reviewCount > 0 ? `(${tech.reviewCount})` : ""}</h2>
+    <p style="font-size:var(--t-xs);color:var(--muted);margin-bottom:16px">Solo dejan reseña clientes que contactaron a este técnico por TUCADI, cuando los dos confirman que el trabajo terminó.</p>
     ${reviewsListBlock}`;
 
   return `
   <div class="has-wafloat">
-    <div style="padding:13px 16px;background:white;border-bottom:1px solid var(--border)">
-      <div class="con"><button class="btn btn-ghost" style="padding:0;font-size:14px;color:var(--mid);gap:5px" data-nav="list">← Volver a técnicos</button></div>
+    <div class="back-bar">
+      <div class="con"><button class="btn btn-ghost" style="padding:0;font-size:var(--t-sm);color:var(--mid);gap:4px" data-nav="list">← Volver a técnicos</button></div>
     </div>
 
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
+    <div class="page-head">
       <div class="con">
-        <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+        <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
           <div class="av av-lg" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
           <div style="flex:1;min-width:200px">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-              <h1 style="font-family:var(--fd);font-size:clamp(24px,5vw,30px);font-weight:700;color:var(--navy);margin-bottom:6px">${esc(tech.name)}</h1>
+              <h1>${esc(tech.name)}</h1>
               <div style="position:relative;flex-shrink:0">
                 <button class="kebab-btn" data-toggle-report-menu="${tech.id}" title="Más opciones" aria-label="Más opciones">${KEBAB_SVG}</button>
                 ${S.report.menuOpenForId === tech.id ? `
@@ -1256,25 +1242,25 @@ function ProfileHTML() {
                   </div>` : ""}
               </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               ${ratingHeaderBlock}
               <span class="badge b-amber">${esc(expLabel)}</span>
             </div>
-            <div style="font-size:13px;color:var(--mid)">📍 ${esc(tech.zone)}</div>
+            <p>${esc(tech.zone)}</p>
           </div>
         </div>
       </div>
     </div>
 
-    <div style="padding:20px 16px 56px">
+    <div style="padding:24px 16px 56px">
       <div class="con">
         <div id="profileGrid">
           <div>
             ${jobsBlock}
 
-            <div class="card-flat" style="padding:18px 20px;margin-bottom:16px">
-              <h2 style="font-family:var(--fd);font-size:19px;font-weight:600;color:var(--navy);margin-bottom:10px">Sobre ${esc(tech.name.split(" ")[0])}</h2>
-              <p style="font-size:14px;color:var(--mid);line-height:1.8">${esc(tech.description || "Este técnico aún no ha agregado una descripción.")}</p>
+            <div class="card-flat" style="padding:16px 24px;margin-bottom:16px">
+              <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:600;color:var(--navy);margin-bottom:8px">Sobre ${esc(tech.name.split(" ")[0])}</h2>
+              <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.8">${esc(tech.description || "Este técnico aún no ha agregado una descripción.")}</p>
             </div>
 
             ${statsBlock}
@@ -1282,16 +1268,16 @@ function ProfileHTML() {
           </div>
 
           <div id="techSidebar">
-            <div class="card" style="padding:22px">
+            <div class="card" style="padding:24px">
               <div class="hide-mobile">
-                <h3 style="font-family:var(--fd);font-size:17px;font-weight:600;color:var(--navy);margin-bottom:6px">¿Listo para empezar?</h3>
-                <p style="font-size:13px;color:var(--muted);margin-bottom:18px;line-height:1.6">Arma tu solicitud y contacta directo al técnico. Sin costo por ahora.</p>
+                <h3 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:8px">¿Listo para empezar?</h3>
+                <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:16px;line-height:1.6">Arma tu solicitud y contacta directo al técnico. Sin costo por ahora.</p>
                 <button class="btn btn-wa-lg" data-nav="eval" data-id="${tech.id}">${WA_SVG} Solicitar por WhatsApp</button>
                 <div class="divider"></div>
               </div>
-              <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;flex-direction:column;gap:8px">
                 ${[["Servicios", (tech.services || []).join(", ") || "—"]].map(([l, v]) => `
-                  <div style="display:flex;justify-content:space-between;font-size:13px;gap:10px">
+                  <div style="display:flex;justify-content:space-between;font-size:var(--t-sm);gap:8px">
                     <span style="color:var(--muted)">${l}</span>
                     <span style="font-weight:600;color:var(--navy);text-align:right;max-width:160px">${esc(v)}</span>
                   </div>`).join("")}
@@ -1302,7 +1288,7 @@ function ProfileHTML() {
       </div>
     </div>
 
-    <div class="wafloat">
+    <div class="wafloat glass">
       <button class="btn btn-wa-lg" data-nav="eval" data-id="${tech.id}">${WA_SVG} Solicitar por WhatsApp</button>
     </div>
   </div>`;
@@ -1327,7 +1313,7 @@ function RegistrationFormHTML(existing) {
   const selZones = new Set(d.zones || []);
 
   return `
-  <form class="card-flat" style="padding:22px 18px" id="signupForm">
+  <form class="card-flat" style="padding:24px 16px" id="signupForm">
     <div style="display:flex;flex-direction:column;gap:16px">
       <div><label class="lbl">Nombre completo *</label><input class="inp" placeholder="Ej. Carlos Mendoza" required name="name" value="${esc(d.name || "")}"></div>
       <div><label class="lbl">Nombre del negocio</label><input class="inp" placeholder="Opcional" name="business" value="${esc(d.business || "")}"></div>
@@ -1346,7 +1332,7 @@ function RegistrationFormHTML(existing) {
           ${CATEGORIES.map(c => `
             <button type="button" class="cat-card" style="width:auto;padding:12px 8px" ${c.active ? `data-category-select="${c.label}"` : "disabled"}>
               <div class="cat-icon" style="width:38px;height:38px;background:${c.active ? "rgba(212,134,11,.12)" : "var(--bg-warm)"};color:${c.active ? "var(--amber)" : "var(--muted)"}">${c.icon}</div>
-              <span class="cat-name" style="font-size:11.5px">${c.label}</span>
+              <span class="cat-name" style="font-size:var(--t-xs)">${c.label}</span>
               ${c.active ? `<span class="cat-tag" style="color:var(--green)">Seleccionado</span>` : `<span class="cat-tag">Próximamente</span>`}
             </button>`).join("")}
         </div>
@@ -1355,31 +1341,31 @@ function RegistrationFormHTML(existing) {
 
       <div>
         <label class="lbl">Servicios que ofreces *</label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           ${SERVICE_OPTS.map(s => `<button type="button" class="svc-btn ${selServices.has(s) ? "selected" : ""}" data-service-toggle="${esc(s)}">${esc(s)}</button>`).join("")}
           <button type="button" class="svc-btn ${otherService ? "selected" : ""}" id="svcOtherToggle" data-service-toggle="Otro">Otro</button>
         </div>
-        <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional que ofreces" style="margin-top:10px;display:${otherService ? "block" : "none"}" name="serviceOther" value="${esc(otherService)}">
+        <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional que ofreces" style="margin-top:8px;display:${otherService ? "block" : "none"}" name="serviceOther" value="${esc(otherService)}">
       </div>
 
       <div>
         <label class="lbl">Zona(s) de cobertura * <span style="font-weight:400;color:var(--muted)">(elige una o varias)</span></label>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
           ${ZONE_OPTS.map(z => `
-            <label class="card-flat" style="display:flex;gap:10px;align-items:flex-start;padding:11px 14px;cursor:pointer">
-              <input type="checkbox" name="zone" value="${esc(z.label)}" ${selZones.has(z.label) ? "checked" : ""} style="margin-top:3px;flex-shrink:0">
+            <label class="card-flat" style="display:flex;gap:8px;align-items:flex-start;padding:12px 16px;cursor:pointer">
+              <input type="checkbox" name="zone" value="${esc(z.label)}" ${selZones.has(z.label) ? "checked" : ""} style="margin-top:4px;flex-shrink:0">
               <span>
-                <span style="display:block;font-weight:600;font-size:13.5px;color:var(--navy)">${esc(z.label)}</span>
-                <span style="display:block;font-size:12px;color:var(--muted);margin-top:2px">${esc(z.sub)}</span>
+                <span style="display:block;font-weight:600;font-size:var(--t-sm);color:var(--navy)">${esc(z.label)}</span>
+                <span style="display:block;font-size:var(--t-xs);color:var(--muted);margin-top:2px">${esc(z.sub)}</span>
               </span>
             </label>`).join("")}
         </div>
       </div>
 
       <div><label class="lbl">Cuéntanos sobre tu trabajo</label><textarea class="inp" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces..." name="description">${esc(d.description || "")}</textarea></div>
-      <button type="submit" class="btn btn-navy full" style="padding:14px;font-size:15px">${d.status === "activo" ? "Guardar cambios" : d.status === "rechazado" ? "Reenviar solicitud →" : "Enviar solicitud →"}</button>
-      ${d.status !== "activo" ? `<p style="font-size:12px;color:var(--muted);text-align:center">Registro gratuito. Te contactamos para activar tu perfil. Cualquiera podrá ver tu perfil y tus reseñas; tu teléfono, solo quien tenga cuenta.</p>` : ""}
-      ${S.myTech.saved ? `<p style="font-size:13px;color:var(--green);text-align:center;font-weight:600">✓ Cambios guardados</p>` : ""}
+      <button type="submit" class="btn btn-navy full" style="padding:16px;font-size:var(--t-md)">${d.status === "activo" ? "Guardar cambios" : d.status === "rechazado" ? "Reenviar solicitud →" : "Enviar solicitud →"}</button>
+      ${d.status !== "activo" ? `<p style="font-size:var(--t-xs);color:var(--muted);text-align:center">Registro gratuito. Te contactamos para activar tu perfil. Cualquiera podrá ver tu perfil y tus reseñas; tu teléfono, solo quien tenga cuenta.</p>` : ""}
+      ${S.myTech.saved ? `<p style="font-size:var(--t-sm);color:var(--green);text-align:center;font-weight:600">✓ Cambios guardados</p>` : ""}
     </div>
   </form>`;
 }
@@ -1406,7 +1392,7 @@ function NotificationsHTML() {
   const notifs = S.myTech.notifications || [];
   if (notifs.length === 0) {
     return `
-    <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:13px">
+    <div class="card-flat" style="padding:24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">
       Aún no tienes notificaciones de clientes. Aparecerán aquí cuando alguien te contacte desde TUCADI.
     </div>`;
   }
@@ -1420,24 +1406,24 @@ function NotificationsHTML() {
       const waitsTech = !isDone && !n.techDoneAt;
       return `
       <div class="notif-card ${needsTech(n) ? "nueva" : ""}">
-        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px">
           <div>
-            <div style="font-weight:600;font-size:14px;color:var(--navy)">${esc(n.clientName || "Cliente")}</div>
-            <div style="font-size:12px;color:var(--muted)">${esc(n.jobName || "Consulta general")}${n.jobPrice ? " · " + fmt(n.jobPrice) : ""}</div>
+            <div style="font-weight:600;font-size:var(--t-sm);color:var(--navy)">${esc(n.clientName || "Cliente")}</div>
+            <div style="font-size:var(--t-xs);color:var(--muted)">${esc(n.jobName || "Consulta general")}${n.jobPrice ? " · " + fmt(n.jobPrice) : ""}</div>
           </div>
           <span class="status-pill ${st.cls}">${st.label}</span>
         </div>
-        ${n.description ? `<p style="font-size:13px;color:var(--mid);line-height:1.6;margin-bottom:10px">${esc(n.description)}</p>` : ""}
-        ${waitsTech && n.clientDoneAt ? `<p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">El cliente ya marcó el trabajo como terminado. Confírmalo para que pueda dejarte su reseña.</p>` : ""}
+        ${n.description ? `<p style="font-size:var(--t-sm);color:var(--mid);line-height:1.6;margin-bottom:8px">${esc(n.description)}</p>` : ""}
+        ${waitsTech && n.clientDoneAt ? `<p style="font-size:var(--t-xs);color:var(--mid);line-height:1.6;margin-bottom:8px">El cliente ya marcó el trabajo como terminado. Confírmalo para que pueda dejarte su reseña.</p>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${isOpen && waitsTech && !n.clientDoneAt ? `<button class="btn btn-outline" style="font-size:12px;padding:7px 12px" data-set-notif-status="${n.id}|en_proceso">Marcar en proceso</button>` : ""}
-          ${waitsTech ? `<button class="btn btn-navy" style="font-size:12px;padding:7px 12px" ${S.finish.busy ? "disabled" : ""} data-tech-finish="${n.id}">✓ ${n.clientDoneAt ? "Confirmar que terminó" : "Marcar como terminado"}</button>` : ""}
+          ${isOpen && waitsTech && !n.clientDoneAt ? `<button class="btn btn-outline" style="font-size:var(--t-xs);padding:8px 12px" data-set-notif-status="${n.id}|en_proceso">Marcar en proceso</button>` : ""}
+          ${waitsTech ? `<button class="btn btn-navy" style="font-size:var(--t-xs);padding:8px 12px" ${S.finish.busy ? "disabled" : ""} data-tech-finish="${n.id}">✓ ${n.clientDoneAt ? "Confirmar que terminó" : "Marcar como terminado"}</button>` : ""}
         </div>
-        ${isDone && n.reviewed ? `<p style="font-size:12px;color:var(--green);font-weight:600">✓ Servicio terminado. El cliente ya dejó su reseña.</p>` : ""}
+        ${isDone && n.reviewed ? `<p style="font-size:var(--t-xs);color:var(--green);font-weight:600">✓ Servicio terminado. El cliente ya dejó su reseña.</p>` : ""}
         ${(isDone && !n.reviewed) || waitsClient ? `
-          <p style="font-size:12px;color:var(--mid);line-height:1.6;margin-bottom:10px">✓ ${waitsClient ? "Ya lo marcaste como terminado. Falta que el cliente lo confirme para poder dejar su reseña." : "Servicio terminado. Pídele su reseña: ayuda a que más clientes te elijan."}</p>
-          <a class="btn btn-wa" style="font-size:13px;padding:9px 14px" href="${esc(buildReviewLink(n))}" target="_blank" rel="noopener">${WA_SVG} ${waitsClient ? "Pedir confirmación y reseña" : "Pedir reseña por WhatsApp"}</a>
-          <p style="font-size:11px;color:var(--muted);margin-top:8px">WhatsApp te pedirá elegir el chat de ${esc(n.clientName || "tu cliente")}.</p>` : ""}
+          <p style="font-size:var(--t-xs);color:var(--mid);line-height:1.6;margin-bottom:8px">✓ ${waitsClient ? "Ya lo marcaste como terminado. Falta que el cliente lo confirme para poder dejar su reseña." : "Servicio terminado. Pídele su reseña: ayuda a que más clientes te elijan."}</p>
+          <a class="btn btn-wa" style="font-size:var(--t-sm);padding:8px 16px" href="${esc(buildReviewLink(n))}" target="_blank" rel="noopener">${WA_SVG} ${waitsClient ? "Pedir confirmación y reseña" : "Pedir reseña por WhatsApp"}</a>
+          <p style="font-size:var(--t-xs);color:var(--muted);margin-top:8px">WhatsApp te pedirá elegir el chat de ${esc(n.clientName || "tu cliente")}.</p>` : ""}
       </div>`;
     }).join("")}
   </div>`;
@@ -1456,45 +1442,45 @@ function MyServiceCardHTML(r) {
   const isReviewing = S.reviewForm.openRequestId === r.id;
 
   const reviewSection = r.reviewed ? `
-    <p style="font-size:12px;color:var(--green);font-weight:600;margin-top:10px">✓ Ya dejaste tu reseña</p>`
+    <p style="font-size:var(--t-xs);color:var(--green);font-weight:600;margin-top:8px">✓ Ya dejaste tu reseña</p>`
     : canReview ? (isReviewing ? `
-      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
         <label class="lbl">Tu calificación *</label>
-        <div id="reviewStars" data-rating="0" style="display:flex;gap:6px;margin:8px 0 14px">
-          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn" data-star="${n}" style="background:none;border:none;cursor:pointer;font-size:26px;color:var(--border);line-height:1">★</button>`).join("")}
+        <div id="reviewStars" data-rating="0" style="display:flex;gap:8px;margin:8px 0 16px">
+          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star-btn" data-star="${n}" style="background:none;border:none;cursor:pointer;font-size:var(--t-xl);color:var(--border);line-height:1">★</button>`).join("")}
         </div>
-        <textarea class="inp" id="reviewComment" placeholder="Cuéntale a otros cómo te fue con este técnico" style="margin-bottom:14px;min-height:70px"></textarea>
-        <div style="display:flex;gap:10px">
-          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.reviewForm.submitting ? "disabled" : ""} data-submit-review="${r.id}|${r.technicianId}">${S.reviewForm.submitting ? "Enviando..." : "Enviar reseña"}</button>
-          <button type="button" class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-review>Cancelar</button>
+        <textarea class="inp" id="reviewComment" placeholder="Cuéntale a otros cómo te fue con este técnico" style="margin-bottom:16px;min-height:70px"></textarea>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" ${S.reviewForm.submitting ? "disabled" : ""} data-submit-review="${r.id}|${r.technicianId}">${S.reviewForm.submitting ? "Enviando..." : "Enviar reseña"}</button>
+          <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-review>Cancelar</button>
         </div>
       </div>` : `
-      <button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-toggle-review-form="${r.id}">✎ Dejar una reseña</button>`)
+      <button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px;margin-top:12px" data-toggle-review-form="${r.id}">✎ Dejar una reseña</button>`)
     : (r.status !== "completado" ? (r.clientDoneAt ? `
-      <p style="font-size:12px;color:var(--mid);margin-top:10px">✓ Ya lo marcaste como terminado. Podrás dejar tu reseña cuando el técnico también lo confirme.</p>` : `
-      ${r.techDoneAt ? `<p style="font-size:13px;color:var(--navy);margin-top:10px">El técnico marcó el trabajo como terminado. Confírmalo para dejar tu reseña.</p>` : ""}
+      <p style="font-size:var(--t-xs);color:var(--mid);margin-top:8px">✓ Ya lo marcaste como terminado. Podrás dejar tu reseña cuando el técnico también lo confirme.</p>` : `
+      ${r.techDoneAt ? `<p style="font-size:var(--t-sm);color:var(--navy);margin-top:8px">El técnico marcó el trabajo como terminado. Confírmalo para dejar tu reseña.</p>` : ""}
       ${S.finish.confirmingId === r.id ? `
-      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-        <p style="font-size:13px;color:var(--navy);font-weight:600;margin-bottom:10px">¿El trabajo ya quedó terminado? No podrás deshacerlo.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.finish.busy ? "disabled" : ""} data-confirm-finish="${r.id}">${S.finish.busy ? "Guardando..." : "Sí, ya terminó"}</button>
-          <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-finish>Todavía no</button>
+      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+        <p style="font-size:var(--t-sm);color:var(--navy);font-weight:600;margin-bottom:8px">¿El trabajo ya quedó terminado? No podrás deshacerlo.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" ${S.finish.busy ? "disabled" : ""} data-confirm-finish="${r.id}">${S.finish.busy ? "Guardando..." : "Sí, ya terminó"}</button>
+          <button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-finish>Todavía no</button>
         </div>
       </div>` : `
-      <div><button class="btn btn-outline" style="font-size:13px;padding:9px 16px;margin-top:12px" data-ask-finish="${r.id}">✓ El trabajo ya terminó</button></div>
-      ${r.techDoneAt ? "" : `<p style="font-size:12px;color:var(--muted);margin-top:8px">Podrás dejar tu reseña cuando tú y el técnico lo confirmen.</p>`}`}`) : "");
+      <div><button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px;margin-top:12px" data-ask-finish="${r.id}">✓ El trabajo ya terminó</button></div>
+      ${r.techDoneAt ? "" : `<p style="font-size:var(--t-xs);color:var(--muted);margin-top:8px">Podrás dejar tu reseña cuando tú y el técnico lo confirmen.</p>`}`}`) : "");
 
   return `
   <div class="req-card">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px">
       <div>
-        <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(r.technicianName || "Técnico")}</div>
-        <div style="font-size:12px;color:var(--muted)">${esc(r.jobName || "Consulta general")}${r.jobPrice ? " · " + fmt(r.jobPrice) : ""}</div>
+        <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(r.technicianName || "Técnico")}</div>
+        <div style="font-size:var(--t-xs);color:var(--muted)">${esc(r.jobName || "Consulta general")}${r.jobPrice ? " · " + fmt(r.jobPrice) : ""}</div>
       </div>
       <span class="status-pill ${st.cls}">${st.label}</span>
     </div>
-    ${r.description ? `<p style="font-size:13px;color:var(--mid);line-height:1.6">${esc(r.description)}</p>` : ""}
-    ${r.technicianId ? `<button class="btn btn-ghost" style="padding:0;font-size:12px;color:var(--blue);margin-top:6px" data-nav="profile" data-id="${r.technicianId}">Ver perfil del técnico →</button>` : ""}
+    ${r.description ? `<p style="font-size:var(--t-sm);color:var(--mid);line-height:1.6">${esc(r.description)}</p>` : ""}
+    ${r.technicianId ? `<button class="btn btn-ghost" style="padding:0;font-size:var(--t-xs);color:var(--blue);margin-top:8px" data-nav="profile" data-id="${r.technicianId}">Ver perfil del técnico →</button>` : ""}
     ${reviewSection}
   </div>`;
 }
@@ -1503,17 +1489,17 @@ function MyServicesHTML() {
   const list = S.myRequests.list || [];
   return `
   <div>
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
+    <div class="page-head">
       <div class="con">
-        <h1 style="font-family:var(--fd);font-size:clamp(23px,4.5vw,29px);font-weight:700;color:var(--navy);margin-bottom:4px">Mis servicios</h1>
-        <p style="font-size:13px;color:var(--mid)">Solicitudes que has hecho a técnicos en TUCADI</p>
+        <h1>Mis servicios</h1>
+        <p>Solicitudes que has hecho a técnicos en TUCADI</p>
       </div>
     </div>
-    <div style="padding:20px 16px 56px">
+    <div style="padding:24px 16px 56px">
       <div class="con" style="max-width:640px">
         ${S.reviewLink && !S.myRequests.loading ? `<div class="alert al-warn" style="margin-bottom:16px">No encontramos ese servicio en esta cuenta. Cierra sesión y entra con la cuenta que usaste para contactar al técnico.</div>` : ""}
-        ${S.myRequests.loading ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">Cargando…</div>`
-          : list.length === 0 ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">Aún no has solicitado ningún servicio. Ve a "Técnicos" para empezar.</div>`
+        ${S.myRequests.loading ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Cargando…</div>`
+          : list.length === 0 ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Aún no has solicitado ningún servicio. Ve a "Técnicos" para empezar.</div>`
           : list.map(r => MyServiceCardHTML(r)).join("")
         }
       </div>
@@ -1534,7 +1520,7 @@ function MyProfileViewHTML(tech) {
   // ── Encabezado: nombre / negocio / teléfono / experiencia ──
   const infoBlock = editing === "info" ? `
     <form class="card-flat profile-edit-card" id="editInfoForm">
-      <div style="display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;flex-direction:column;gap:16px">
         <div><label class="lbl">Nombre completo *</label><input class="inp" required name="name" value="${esc(tech.name || "")}"></div>
         <div><label class="lbl">Nombre del negocio</label><input class="inp" name="business" value="${esc(tech.business || "")}"></div>
         <div><label class="lbl">WhatsApp / Teléfono *</label><input class="inp" required type="tel" name="phone" value="${esc(phone)}"></div>
@@ -1544,9 +1530,9 @@ function MyProfileViewHTML(tech) {
             ${EXP_OPTS.map(o => `<option ${tech.experience === o ? "selected" : ""}>${o}</option>`).join("")}
           </select>
         </div>
-        <div style="display:flex;gap:10px">
-          <button type="submit" class="btn btn-navy" style="font-size:13px;padding:9px 16px">Guardar</button>
-          <button type="button" class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-edit-section>Cancelar</button>
+        <div style="display:flex;gap:8px">
+          <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
+          <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
         </div>
       </div>
     </form>` : `
@@ -1555,15 +1541,15 @@ function MyProfileViewHTML(tech) {
       <div style="display:flex;gap:16px;align-items:center">
         <div class="av av-lg" style="background:var(--navy)">${esc(initials)}</div>
         <div>
-          <h2 style="font-family:var(--fd);font-size:19px;font-weight:700;color:var(--navy)">${esc(tech.name)}</h2>
-          ${tech.business ? `<div style="font-size:13px;color:var(--mid)">${esc(tech.business)}</div>` : ""}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy)">${esc(tech.name)}</h2>
+          ${tech.business ? `<div style="font-size:var(--t-sm);color:var(--mid)">${esc(tech.business)}</div>` : ""}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
             <span class="badge b-amber">${esc(tech.experience || "—")}</span>
             <span class="badge b-navy">${esc(tech.category || "Aire acondicionado")}</span>
           </div>
         </div>
       </div>
-      <div style="margin-top:12px;font-size:13px;color:var(--mid)">📞 ${esc(phone || "—")} <span style="color:var(--muted)">· solo lo ve quien tiene cuenta</span></div>
+      <div style="margin-top:12px;font-size:var(--t-sm);color:var(--mid)">📞 ${esc(phone || "—")} <span style="color:var(--muted)">· solo lo ve quien tiene cuenta</span></div>
     </div>`;
 
   // ── Servicios ──
@@ -1572,20 +1558,20 @@ function MyProfileViewHTML(tech) {
   const servicesBlock = editing === "services" ? `
     <form class="card-flat profile-edit-card" id="editServicesForm">
       <label class="lbl">Servicios que ofreces *</label>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px">
         ${SERVICE_OPTS.map(s => `<button type="button" class="svc-btn ${(tech.services || []).includes(s) ? "selected" : ""}" data-service-toggle="${esc(s)}">${esc(s)}</button>`).join("")}
         <button type="button" class="svc-btn ${otherService ? "selected" : ""}" id="svcOtherToggle" data-service-toggle="Otro">Otro</button>
       </div>
-      <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional" style="margin-bottom:14px;display:${otherService ? "block" : "none"}" value="${esc(otherService)}">
-      <div style="display:flex;gap:10px">
-        <button type="submit" class="btn btn-navy" style="font-size:13px;padding:9px 16px">Guardar</button>
-        <button type="button" class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-edit-section>Cancelar</button>
+      <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional" style="margin-bottom:16px;display:${otherService ? "block" : "none"}" value="${esc(otherService)}">
+      <div style="display:flex;gap:8px">
+        <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
+        <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
       </div>
     </form>` : `
     <div class="card-flat profile-edit-card">
       <button type="button" class="edit-pencil" data-toggle-edit-section="services" title="Editar servicios">${PENCIL_SVG}</button>
-      <h3 style="font-family:var(--fd);font-size:16px;font-weight:600;color:var(--navy);margin-bottom:10px">Servicios que ofrezco</h3>
-      <div>${(tech.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ") || `<span style="font-size:13px;color:var(--muted)">Sin servicios definidos</span>`}</div>
+      <h3 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:8px">Servicios que ofrezco</h3>
+      <div>${(tech.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ") || `<span style="font-size:var(--t-sm);color:var(--muted)">Sin servicios definidos</span>`}</div>
     </div>`;
 
   // ── Zonas ──
@@ -1593,47 +1579,47 @@ function MyProfileViewHTML(tech) {
   const zonesBlock = editing === "zones" ? `
     <form class="card-flat profile-edit-card" id="editZonesForm">
       <label class="lbl">Zona(s) de cobertura *</label>
-      <div style="display:flex;flex-direction:column;gap:8px;margin:8px 0 14px">
+      <div style="display:flex;flex-direction:column;gap:8px;margin:8px 0 16px">
         ${ZONE_OPTS.map(z => `
-          <label class="card-flat" style="display:flex;gap:10px;align-items:flex-start;padding:11px 14px;cursor:pointer">
-            <input type="checkbox" name="zone" value="${esc(z.label)}" ${selZones.has(z.label) ? "checked" : ""} style="margin-top:3px;flex-shrink:0">
+          <label class="card-flat" style="display:flex;gap:8px;align-items:flex-start;padding:12px 16px;cursor:pointer">
+            <input type="checkbox" name="zone" value="${esc(z.label)}" ${selZones.has(z.label) ? "checked" : ""} style="margin-top:4px;flex-shrink:0">
             <span>
-              <span style="display:block;font-weight:600;font-size:13.5px;color:var(--navy)">${esc(z.label)}</span>
-              <span style="display:block;font-size:12px;color:var(--muted);margin-top:2px">${esc(z.sub)}</span>
+              <span style="display:block;font-weight:600;font-size:var(--t-sm);color:var(--navy)">${esc(z.label)}</span>
+              <span style="display:block;font-size:var(--t-xs);color:var(--muted);margin-top:2px">${esc(z.sub)}</span>
             </span>
           </label>`).join("")}
       </div>
-      <div style="display:flex;gap:10px">
-        <button type="submit" class="btn btn-navy" style="font-size:13px;padding:9px 16px">Guardar</button>
-        <button type="button" class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-edit-section>Cancelar</button>
+      <div style="display:flex;gap:8px">
+        <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
+        <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
       </div>
     </form>` : `
     <div class="card-flat profile-edit-card">
       <button type="button" class="edit-pencil" data-toggle-edit-section="zones" title="Editar zonas">${PENCIL_SVG}</button>
-      <h3 style="font-family:var(--fd);font-size:16px;font-weight:600;color:var(--navy);margin-bottom:10px">Zonas de cobertura</h3>
-      <div>${(tech.zones || []).map(z => `<span class="zone-chip">${esc(z)}</span>`).join("") || `<span style="font-size:13px;color:var(--muted)">Sin zonas definidas</span>`}</div>
+      <h3 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:8px">Zonas de cobertura</h3>
+      <div>${(tech.zones || []).map(z => `<span class="zone-chip">${esc(z)}</span>`).join("") || `<span style="font-size:var(--t-sm);color:var(--muted)">Sin zonas definidas</span>`}</div>
     </div>`;
 
   // ── Descripción ──
   const descBlock = editing === "description" ? `
     <form class="card-flat profile-edit-card" id="editDescriptionForm">
       <label class="lbl">Sobre tu trabajo</label>
-      <textarea class="inp" name="description" style="margin:8px 0 14px;min-height:100px" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces...">${esc(tech.description || "")}</textarea>
-      <div style="display:flex;gap:10px">
-        <button type="submit" class="btn btn-navy" style="font-size:13px;padding:9px 16px">Guardar</button>
-        <button type="button" class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-edit-section>Cancelar</button>
+      <textarea class="inp" name="description" style="margin:8px 0 16px;min-height:100px" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces...">${esc(tech.description || "")}</textarea>
+      <div style="display:flex;gap:8px">
+        <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
+        <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
       </div>
     </form>` : `
     <div class="card-flat profile-edit-card">
       <button type="button" class="edit-pencil" data-toggle-edit-section="description" title="Editar descripción">${PENCIL_SVG}</button>
-      <h3 style="font-family:var(--fd);font-size:16px;font-weight:600;color:var(--navy);margin-bottom:10px">Sobre mi trabajo</h3>
-      <p style="font-size:13.5px;color:var(--mid);line-height:1.7">${esc(tech.description || "Aún no has agregado una descripción.")}</p>
+      <h3 style="font-family:var(--fd);font-size:var(--t-md);font-weight:600;color:var(--navy);margin-bottom:8px">Sobre mi trabajo</h3>
+      <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">${esc(tech.description || "Aún no has agregado una descripción.")}</p>
     </div>`;
 
   return `
   <div>
     ${S.myTech.saved ? `<div class="alert al-green" style="margin-bottom:16px">✓ Cambios guardados</div>` : ""}
-    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">Así es como los clientes ven tu perfil. Usa el ícono de lápiz para editar cada sección.</p>
+    <p style="font-size:var(--t-xs);color:var(--muted);margin-bottom:16px">Así es como los clientes ven tu perfil. Usa el ícono de lápiz para editar cada sección.</p>
     ${infoBlock}
     ${servicesBlock}
     ${zonesBlock}
@@ -1641,15 +1627,15 @@ function MyProfileViewHTML(tech) {
 
     <div class="danger-zone">
       ${S.myTech.confirmingDelete ? `
-        <p style="font-size:13px;color:#b91c1c;font-weight:600;margin-bottom:4px">¿Eliminar tu cuenta de técnico?</p>
-        <p style="font-size:12.5px;color:#7f1d1d;margin-bottom:12px">Se borrará tu perfil de TUCADI de forma permanente. Podrás volver a registrarte después si quieres.</p>
-        <div style="display:flex;gap:10px">
+        <p style="font-size:var(--t-sm);color:#b91c1c;font-weight:600;margin-bottom:4px">¿Eliminar tu cuenta de técnico?</p>
+        <p style="font-size:var(--t-xs);color:#7f1d1d;margin-bottom:12px">Se borrará tu perfil de TUCADI de forma permanente. Podrás volver a registrarte después si quieres.</p>
+        <div style="display:flex;gap:8px">
           <button class="btn btn-danger" data-confirm-delete-account>Sí, eliminar mi cuenta</button>
-          <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-delete-account>Cancelar</button>
+          <button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-delete-account>Cancelar</button>
         </div>
       ` : `
-        <p style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:4px">Eliminar cuenta de técnico</p>
-        <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">Esto borra tu perfil de la plataforma de forma permanente.</p>
+        <p style="font-size:var(--t-sm);font-weight:600;color:var(--navy);margin-bottom:4px">Eliminar cuenta de técnico</p>
+        <p style="font-size:var(--t-xs);color:var(--muted);margin-bottom:12px">Esto borra tu perfil de la plataforma de forma permanente.</p>
         <button class="btn-danger" style="border-radius:8px;cursor:pointer;font-family:var(--fb);font-weight:600" data-toggle-delete-account>Eliminar mi cuenta</button>
       `}
     </div>
@@ -1660,7 +1646,7 @@ function SignupHTML() {
   const user = S.auth.user;
 
   if (S.myTech.loading) {
-    return `<div style="padding:60px 16px;text-align:center;color:var(--muted)">Cargando tu perfil…</div>`;
+    return `<div style="padding:64px 16px;text-align:center;color:var(--muted)">Cargando tu perfil…</div>`;
   }
 
   const tech = S.myTech.doc;
@@ -1669,16 +1655,16 @@ function SignupHTML() {
   if (!tech) {
     return `
     <div>
-      <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:28px 16px">
+      <div class="page-head">
         <div class="con" style="max-width:580px">
           <span class="badge b-green" style="margin-bottom:12px">✓ Registro gratuito</span>
-          <h1 style="font-family:var(--fd);font-size:clamp(22px,4vw,32px);font-weight:700;color:var(--navy);margin-bottom:8px">Únete a TUCADI como técnico</h1>
-          <p style="font-size:14px;color:var(--mid);line-height:1.7">Tú defines los precios. TUCADI te trae clientes reales que buscan a alguien de confianza.</p>
+          <h1>Únete a TUCADI como técnico</h1>
+          <p>Tú defines los precios. TUCADI te trae clientes reales que buscan a alguien de confianza.</p>
         </div>
       </div>
-      <div style="padding:20px 16px 56px">
+      <div style="padding:24px 16px 56px">
         <div class="con" style="max-width:580px">
-          <div class="alert al-info" style="margin-bottom:20px">💡 Estamos en fase de prueba: registro gratis, sin comisión. Solo queremos validar si el modelo te sirve antes de construir esa parte.</div>
+          <div class="alert al-info" style="margin-bottom:24px">💡 Estamos en fase de prueba: registro gratis, sin comisión. Solo queremos validar si el modelo te sirve antes de construir esa parte.</div>
           ${RegistrationFormHTML(null)}
         </div>
       </div>
@@ -1689,10 +1675,10 @@ function SignupHTML() {
   if (tech.status === "pendiente") {
     return `
     <div style="min-height:60vh;display:flex;align-items:center;justify-content:center;padding:24px">
-      <div class="card-flat" style="text-align:center;max-width:420px;padding:36px 28px">
-        <div style="font-size:44px;margin-bottom:14px">⏳</div>
-        <h2 style="font-family:var(--fd);font-size:22px;font-weight:700;color:var(--navy);margin-bottom:10px">Tu solicitud está en revisión</h2>
-        <p style="font-size:14px;color:var(--mid);line-height:1.7">Estamos revisando tu registro como técnico de ${esc(tech.category || "Aire acondicionado")}. Te avisaremos en cuanto sea aprobado.</p>
+      <div class="card-flat" style="text-align:center;max-width:420px;padding:32px 32px">
+        <div style="font-size:var(--t-2xl);margin-bottom:16px">⏳</div>
+        <h2 style="font-family:var(--fd);font-size:var(--t-xl);font-weight:700;color:var(--navy);margin-bottom:8px">Tu solicitud está en revisión</h2>
+        <p style="font-size:var(--t-sm);color:var(--mid);line-height:1.7">Estamos revisando tu registro como técnico de ${esc(tech.category || "Aire acondicionado")}. Te avisaremos en cuanto sea aprobado.</p>
       </div>
     </div>`;
   }
@@ -1704,11 +1690,11 @@ function SignupHTML() {
     return `
     <div style="padding:40px 16px 56px">
       <div class="con" style="max-width:520px">
-        <div class="card-flat" style="padding:28px 24px;margin-bottom:20px">
-          <div style="font-size:36px;margin-bottom:10px">✕</div>
-          <h2 style="font-family:var(--fd);font-size:20px;font-weight:700;color:var(--navy);margin-bottom:8px">Tu solicitud no fue aprobada</h2>
-          <p style="font-size:13px;color:var(--mid);margin-bottom:4px"><strong>Motivo:</strong> ${esc(tech.rejectionReason || "No especificado")}</p>
-          ${!canReapply ? `<p style="font-size:13px;color:var(--muted);margin-top:8px">Podrás volver a enviar tu solicitud a partir del ${nextDate.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}.</p>` : `<p style="font-size:13px;color:var(--green);margin-top:8px;font-weight:600">Ya puedes volver a enviar tu solicitud.</p>`}
+        <div class="card-flat" style="padding:32px 24px;margin-bottom:24px">
+          <div style="font-size:var(--t-2xl);margin-bottom:8px">✕</div>
+          <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:8px">Tu solicitud no fue aprobada</h2>
+          <p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:4px"><strong>Motivo:</strong> ${esc(tech.rejectionReason || "No especificado")}</p>
+          ${!canReapply ? `<p style="font-size:var(--t-sm);color:var(--muted);margin-top:8px">Podrás volver a enviar tu solicitud a partir del ${nextDate.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}.</p>` : `<p style="font-size:var(--t-sm);color:var(--green);margin-top:8px;font-weight:600">Ya puedes volver a enviar tu solicitud.</p>`}
         </div>
         ${canReapply ? RegistrationFormHTML(tech) : ""}
       </div>
@@ -1718,22 +1704,22 @@ function SignupHTML() {
   // Activo → editor de perfil + notificaciones de clientes.
   return `
   <div>
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
-      <div class="con" style="max-width:640px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+    <div class="page-head">
+      <div class="con" style="max-width:640px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
         <div>
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">
-            <h1 style="font-family:var(--fd);font-size:clamp(22px,4.5vw,27px);font-weight:700;color:var(--navy)">Mi perfil</h1>
+            <h1>Mi perfil</h1>
             <span class="status-pill sp-activo">Activo</span>
           </div>
-          <p style="font-size:13px;color:var(--mid)">${esc(tech.name)} · ${esc(tech.category || "Aire acondicionado")}</p>
+          <p>${esc(tech.name)} · ${esc(tech.category || "Aire acondicionado")}</p>
         </div>
         ${user && user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" style="width:44px;height:44px;border-radius:50%">` : ""}
       </div>
     </div>
 
-    <div style="padding:20px 16px 56px">
+    <div style="padding:24px 16px 56px">
       <div class="con" style="max-width:640px">
-        <div class="tab-row" style="margin-bottom:20px">
+        <div class="tab-row" style="margin-bottom:24px">
           <button class="tab-btn ${S.signup.tab === "editar" ? "active" : ""}" data-signup-tab="editar">Editar información</button>
           <button class="tab-btn ${S.signup.tab === "notificaciones" ? "active" : ""}" data-signup-tab="notificaciones">
             Notificaciones ${S.myTech.notifications.filter(needsTech).length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${S.myTech.notifications.filter(needsTech).length}</span>` : ""}
@@ -1743,9 +1729,9 @@ function SignupHTML() {
         ${S.signup.tab === "notificaciones" ? NotificationsHTML()
           : S.signup.tab === "dashboard" ? `
             <div class="card-flat" style="padding:48px 24px;text-align:center">
-              <div style="font-size:38px;margin-bottom:12px">🚧</div>
-              <h2 style="font-family:var(--fd);font-size:19px;font-weight:700;color:var(--navy);margin-bottom:8px">Dashboard en proceso</h2>
-              <p style="font-size:13px;color:var(--muted)">Aquí verás tus estadísticas: solicitudes recibidas, respondidas y tu actividad en TUCADI.</p>
+              <div style="font-size:var(--t-2xl);margin-bottom:12px">🚧</div>
+              <h2 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:8px">Dashboard en proceso</h2>
+              <p style="font-size:var(--t-sm);color:var(--muted)">Aquí verás tus estadísticas: solicitudes recibidas, respondidas y tu actividad en TUCADI.</p>
             </div>`
           : MyProfileViewHTML(tech)}
       </div>
@@ -1758,37 +1744,37 @@ function AdminRequestCardHTML(r) {
   const isRejecting = S.admin.rejectingId === r.id;
   return `
   <div class="req-card">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px">
       <div>
-        <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(r.name || "Sin nombre")}</div>
-        <div style="font-size:12px;color:var(--muted)">${esc(r.business || "")}</div>
+        <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(r.name || "Sin nombre")}</div>
+        <div style="font-size:var(--t-xs);color:var(--muted)">${esc(r.business || "")}</div>
       </div>
       <span class="status-pill sp-pendiente">Pendiente</span>
     </div>
-    <div style="font-size:13px;color:var(--mid);margin-bottom:6px">
+    <div style="font-size:var(--t-sm);color:var(--mid);margin-bottom:8px">
       📞 ${esc(r.phone || "—")} · ${esc(r.experience || "—")} · ${esc(r.category || "Aire acondicionado")}
     </div>
-    <div style="margin-bottom:6px">
+    <div style="margin-bottom:8px">
       ${(r.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ")}
     </div>
-    <div style="margin-bottom:10px">
+    <div style="margin-bottom:8px">
       ${(r.zones || []).map(z => `<span class="zone-chip">${esc(z)}</span>`).join("")}
     </div>
-    ${r.description ? `<p style="font-size:13px;color:var(--mid);line-height:1.6;margin-bottom:10px">${esc(r.description)}</p>` : ""}
-    <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Correo del solicitante: ${esc(r.submittedByEmail || "desconocido")}</div>
+    ${r.description ? `<p style="font-size:var(--t-sm);color:var(--mid);line-height:1.6;margin-bottom:8px">${esc(r.description)}</p>` : ""}
+    <div style="font-size:var(--t-xs);color:var(--muted);margin-bottom:12px">Correo del solicitante: ${esc(r.submittedByEmail || "desconocido")}</div>
 
-    <div style="display:flex;gap:10px">
-      <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" data-approve-request="${r.id}">✓ Aprobar</button>
-      <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-toggle-reject="${r.id}">${isRejecting ? "Cancelar" : "✕ Rechazar"}</button>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" data-approve-request="${r.id}">✓ Aprobar</button>
+      <button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-toggle-reject="${r.id}">${isRejecting ? "Cancelar" : "✕ Rechazar"}</button>
     </div>
 
     ${isRejecting ? `
       <div class="reject-form">
         <label class="lbl">Motivo del rechazo *</label>
-        <textarea class="inp" id="rejectReason-${r.id}" placeholder="Ej. Faltan datos de contacto, zona fuera de cobertura..." style="margin-bottom:10px;min-height:64px"></textarea>
+        <textarea class="inp" id="rejectReason-${r.id}" placeholder="Ej. Faltan datos de contacto, zona fuera de cobertura..." style="margin-bottom:8px;min-height:64px"></textarea>
         <label class="lbl">Días de espera para volver a solicitar *</label>
         <input class="inp" type="number" min="1" id="rejectDays-${r.id}" value="14" style="margin-bottom:12px;max-width:140px">
-        <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" data-confirm-reject="${r.id}">Confirmar rechazo</button>
+        <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" data-confirm-reject="${r.id}">Confirmar rechazo</button>
       </div>` : ""}
   </div>`;
 }
@@ -1797,29 +1783,29 @@ function AdminActiveTechCardHTML(t) {
   const isDeleting = S.admin.deletingId === t.id;
   return `
   <div class="req-card">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px">
       <div style="display:flex;gap:12px;align-items:center">
-        <div class="av" style="background:${t.avatarColor};width:40px;height:40px;font-size:14px">${esc(t.avatar)}</div>
+        <div class="av" style="background:${t.avatarColor};width:40px;height:40px;font-size:var(--t-sm)">${esc(t.avatar)}</div>
         <div>
-          <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(t.name)}</div>
-          <div style="font-size:12px;color:var(--muted)">${esc(t.business || "")}</div>
+          <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(t.name)}</div>
+          <div style="font-size:var(--t-xs);color:var(--muted)">${esc(t.business || "")}</div>
         </div>
       </div>
       <span class="status-pill sp-activo">Activo</span>
     </div>
-    <div style="font-size:13px;color:var(--mid);margin-bottom:6px">📞 ${esc(S.admin.contacts[t.id] || t.phone || "—")} · ${esc(t.experienceLabel || "—")}</div>
-    <div style="margin-bottom:6px">${(t.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ")}</div>
+    <div style="font-size:var(--t-sm);color:var(--mid);margin-bottom:8px">📞 ${esc(S.admin.contacts[t.id] || t.phone || "—")} · ${esc(t.experienceLabel || "—")}</div>
+    <div style="margin-bottom:8px">${(t.services || []).map(s => `<span class="stag">${esc(s)}</span>`).join(" ")}</div>
     <div style="margin-bottom:12px">${(t.zones || []).map(z => `<span class="zone-chip">${esc(z)}</span>`).join("")}</div>
 
     ${isDeleting ? `
       <div class="reject-form" style="background:#fef2f2;border-color:#fecaca">
-        <p style="font-size:13px;color:#b91c1c;font-weight:600;margin-bottom:10px">¿Eliminar a ${esc(t.name)}? Esta acción no se puede deshacer.</p>
-        <div style="display:flex;gap:10px">
+        <p style="font-size:var(--t-sm);color:#b91c1c;font-weight:600;margin-bottom:8px">¿Eliminar a ${esc(t.name)}? Esta acción no se puede deshacer.</p>
+        <div style="display:flex;gap:8px">
           <button class="btn btn-danger" data-confirm-delete-tech="${t.id}">Sí, eliminar</button>
-          <button class="btn btn-outline" style="font-size:13px;padding:9px 16px" data-cancel-delete-tech>Cancelar</button>
+          <button class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-delete-tech>Cancelar</button>
         </div>
       </div>` : `
-      <button class="btn btn-danger" style="font-size:13px;padding:9px 16px" data-toggle-delete-tech="${t.id}">Eliminar técnico</button>`}
+      <button class="btn btn-danger" style="font-size:var(--t-sm);padding:8px 16px" data-toggle-delete-tech="${t.id}">Eliminar técnico</button>`}
   </div>`;
 }
 
@@ -1827,16 +1813,16 @@ function AdminReportCardHTML(r) {
   const resolved = r.status === "revisado";
   return `
   <div class="req-card">
-    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px">
       <div>
-        <div style="font-weight:700;font-size:15px;color:var(--navy)">${esc(r.technicianName || "Técnico")}</div>
-        <div style="font-size:12px;color:var(--muted)">Reportado por ${esc(r.reporterName || r.reporterEmail || "usuario anónimo")}</div>
+        <div style="font-weight:700;font-size:var(--t-md);color:var(--navy)">${esc(r.technicianName || "Técnico")}</div>
+        <div style="font-size:var(--t-xs);color:var(--muted)">Reportado por ${esc(r.reporterName || r.reporterEmail || "usuario anónimo")}</div>
       </div>
       <span class="status-pill ${resolved ? "sp-activo" : "sp-pendiente"}">${resolved ? "Revisado" : "Pendiente"}</span>
     </div>
-    <div style="margin-bottom:10px">${(r.reasons || []).map(x => `<span class="stag">${esc(x)}</span>`).join(" ")}</div>
-    ${r.technicianId ? `<button class="btn btn-ghost" style="padding:0;font-size:12px;color:var(--blue);margin-bottom:10px" data-nav="profile" data-id="${r.technicianId}">Ver perfil del técnico →</button>` : ""}
-    ${!resolved ? `<button class="btn btn-outline" style="font-size:12px;padding:7px 12px" data-resolve-report="${r.id}">Marcar como revisado</button>` : ""}
+    <div style="margin-bottom:8px">${(r.reasons || []).map(x => `<span class="stag">${esc(x)}</span>`).join(" ")}</div>
+    ${r.technicianId ? `<button class="btn btn-ghost" style="padding:0;font-size:var(--t-xs);color:var(--blue);margin-bottom:8px" data-nav="profile" data-id="${r.technicianId}">Ver perfil del técnico →</button>` : ""}
+    ${!resolved ? `<button class="btn btn-outline" style="font-size:var(--t-xs);padding:8px 12px" data-resolve-report="${r.id}">Marcar como revisado</button>` : ""}
   </div>`;
 }
 
@@ -1845,16 +1831,16 @@ function ReportModalHTML() {
   return `
   <div class="report-modal-backdrop" data-report-backdrop>
     <div class="report-modal">
-      <h3 style="font-family:var(--fd);font-size:19px;font-weight:700;color:var(--navy);margin-bottom:4px">Reportar a ${esc(S.report.techName || "este técnico")}</h3>
-      <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Selecciona lo que ocurrió. Tu reporte lo revisa el equipo de TUCADI.</p>
+      <h3 style="font-family:var(--fd);font-size:var(--t-lg);font-weight:700;color:var(--navy);margin-bottom:4px">Reportar a ${esc(S.report.techName || "este técnico")}</h3>
+      <p style="font-size:var(--t-xs);color:var(--muted);margin-bottom:16px">Selecciona lo que ocurrió. Tu reporte lo revisa el equipo de TUCADI.</p>
       <div>
         ${REPORT_REASONS.map(r => `
           <label class="report-reason-row ${S.report.selectedReasons.includes(r) ? "selected" : ""}" data-report-reason="${esc(r)}">
             <input type="checkbox" ${S.report.selectedReasons.includes(r) ? "checked" : ""}>
-            <span style="font-size:13.5px;color:var(--navy)">${esc(r)}</span>
+            <span style="font-size:var(--t-sm);color:var(--navy)">${esc(r)}</span>
           </label>`).join("")}
       </div>
-      <div style="display:flex;gap:10px;margin-top:16px">
+      <div style="display:flex;gap:8px;margin-top:16px">
         <button class="btn btn-danger" style="flex:1;justify-content:center" ${S.report.submitting || S.report.selectedReasons.length === 0 ? "disabled" : ""} data-submit-report>${S.report.submitting ? "Enviando..." : "Enviar reporte"}</button>
         <button class="btn btn-outline" data-cancel-report>Cancelar</button>
       </div>
@@ -1868,21 +1854,21 @@ function AdminHTML() {
   const unpublished = activeTechs.filter(t => !t.isPublic).length + S.admin.privateReviews.length;
   return `
   <div>
-    <div style="background:var(--bg-warm);border-bottom:1px solid var(--border);padding:26px 16px">
+    <div class="page-head">
       <div class="con">
-        <h1 style="font-family:var(--fd);font-size:clamp(23px,4.5vw,29px);font-weight:700;color:var(--navy);margin-bottom:4px">Panel de administrador</h1>
-        <p style="font-size:13px;color:var(--mid)">Gestión de técnicos de TUCADI</p>
+        <h1>Panel de administrador</h1>
+        <p>Gestión de técnicos de TUCADI</p>
       </div>
     </div>
 
-    <div style="padding:20px 16px 56px">
+    <div style="padding:24px 16px 56px">
       <div class="con" style="max-width:760px">
         ${unpublished > 0 ? `
-        <div class="alert al-warn" style="margin-bottom:20px">
-          <p style="margin-bottom:10px">Faltan ${unpublished} ficha${unpublished !== 1 ? "s" : ""} o reseña${unpublished !== 1 ? "s" : ""} por abrir a quien no tiene cuenta. Al abrirlas se borran los correos, los teléfonos quedan solo para personas con cuenta y los clientes aparecen con su nombre y una inicial.</p>
-          <button class="btn btn-navy" style="font-size:13px;padding:9px 16px" ${S.admin.publishing ? "disabled" : ""} data-open-directory>${S.admin.publishing ? "Abriendo..." : "Abrir directorio"}</button>
+        <div class="alert al-warn" style="margin-bottom:24px">
+          <p style="margin-bottom:8px">Faltan ${unpublished} ficha${unpublished !== 1 ? "s" : ""} o reseña${unpublished !== 1 ? "s" : ""} por abrir a quien no tiene cuenta. Al abrirlas se borran los correos, los teléfonos quedan solo para personas con cuenta y los clientes aparecen con su nombre y una inicial.</p>
+          <button class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px" ${S.admin.publishing ? "disabled" : ""} data-open-directory>${S.admin.publishing ? "Abriendo..." : "Abrir directorio"}</button>
         </div>` : ""}
-        <div class="tab-row" style="margin-bottom:20px">
+        <div class="tab-row" style="margin-bottom:24px">
           <button class="tab-btn ${S.admin.tab === "solicitudes" ? "active" : ""}" data-admin-tab="solicitudes">
             Solicitudes ${reqs.length > 0 ? `<span class="badge b-amber" style="margin-left:4px">${reqs.length}</span>` : ""}
           </button>
@@ -1896,14 +1882,14 @@ function AdminHTML() {
 
         ${S.admin.tab === "activos"
           ? (activeTechs.length === 0
-              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">Aún no hay técnicos activos.</div>`
+              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">Aún no hay técnicos activos.</div>`
               : activeTechs.map(t => AdminActiveTechCardHTML(t)).join(""))
           : S.admin.tab === "reportes"
           ? (S.admin.reports.length === 0
-              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">No hay reportes de técnicos.</div>`
+              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">No hay reportes de técnicos.</div>`
               : S.admin.reports.map(r => AdminReportCardHTML(r)).join(""))
           : (reqs.length === 0
-              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:13px">No hay solicitudes pendientes por revisar.</div>`
+              ? `<div class="card-flat" style="padding:40px 24px;text-align:center;color:var(--muted);font-size:var(--t-sm)">No hay solicitudes pendientes por revisar.</div>`
               : reqs.map(r => AdminRequestCardHTML(r)).join(""))
         }
       </div>
@@ -1930,7 +1916,7 @@ function renderApp() {
   const root = document.getElementById("root");
 
   if (S.auth.loading) {
-    root.innerHTML = `<div class="login-gate"><div style="color:white;font-family:var(--fd);font-size:16px">Cargando…</div></div>`;
+    root.innerHTML = `<div class="login-gate"><div style="color:white;font-family:var(--fd);font-size:var(--t-md)">Cargando…</div></div>`;
     return;
   }
 
