@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getFirestore, collection, addDoc, serverTimestamp,
-  query, where, onSnapshot, doc, updateDoc, limit, getDocs, runTransaction, deleteField, writeBatch, getDoc,
+  query, where, onSnapshot, doc, updateDoc, setDoc, limit, getDocs, runTransaction, deleteField, writeBatch, getDoc,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
@@ -46,6 +46,13 @@ const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&
 const esc = (s) => (s == null ? "" : String(s)).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
 // Deja solo los 10 dígitos nacionales para wa.me (quita guiones, espacios y el prefijo 52 / 521).
 const waPhone = (p) => String(p == null ? "" : p).replace(/\D/g, "").replace(/^521?(?=\d{10}$)/, "");
+
+// Lo que el navegador no revisa solo: devuelve el mensaje de error, o "" si todo está bien.
+function techFormError({ phone, services }) {
+  if (phone !== undefined && !(/^[0-9+() .-]+$/.test(phone) && waPhone(phone).length === 10)) return "Escribe un teléfono de 10 dígitos, por ejemplo 662 123 4567.";
+  if (services && services.length === 0) return "Selecciona al menos un servicio.";
+  return "";
+}
 
 // ─── CATEGORY ICONS ─────────────────────────────────────────────────────────────
 const ICON_AC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="7" rx="2"/><path d="M6 13v2M10 13v3M14 13v2M18 13v3"/><circle cx="18.5" cy="9.5" r="1"/></svg>`;
@@ -472,16 +479,18 @@ function closeReportModal() {
 async function submitReport() {
   if (!S.report.techId || S.report.selectedReasons.length === 0) return;
   const user = auth.currentUser;
+  if (!user) { closeReportModal(); askLogin("Inicia sesión para enviar tu reporte.", "profile"); return; }
   S.report.submitting = true;
   renderApp();
   try {
-    await addDoc(collection(db, "reportes_tecnicos"), {
+    // Un reporte por persona y técnico: el segundo lo rechazan las reglas.
+    await setDoc(doc(db, "reportes_tecnicos", `${user.uid}_${S.report.techId}`), {
       technicianId: S.report.techId,
       technicianName: S.report.techName || "",
       reasons: [...S.report.selectedReasons],
-      reporterUid: user ? user.uid : null,
-      reporterEmail: user ? (user.email || "") : "",
-      reporterName: user ? (user.displayName || "") : "",
+      reporterUid: user.uid,
+      reporterEmail: user.email || "",
+      reporterName: user.displayName || "",
       status: "pendiente",
       createdAt: serverTimestamp(),
     });
@@ -491,7 +500,7 @@ async function submitReport() {
     console.error("Error enviando reporte:", err);
     S.report.submitting = false;
     renderApp();
-    alert("No se pudo enviar el reporte: " + (err.message || err.code || "error desconocido"));
+    alert(err.code === "permission-denied" ? "No se pudo enviar. Si ya habías reportado a este técnico, tu primer reporte sigue en revisión." : "No se pudo enviar el reporte: " + (err.message || err.code || "error desconocido"));
   }
 }
 
@@ -700,9 +709,9 @@ onAuthStateChanged(auth, (user) => {
 function LoginGateHTML() {
   const mode = S.auth.mode === "signup" ? "signup" : "signin";
   return `
-  <div class="login-gate">
+  <main class="login-gate">
     <div class="login-card glass">
-      <div class="login-logo">TUCA<span>DI</span></div>
+      <h1 class="login-logo">TUCA<span>DI</span></h1>
       <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:24px">Técnicos locales de confianza · Hermosillo</p>
       ${S.auth.reason ? `<p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:16px;line-height:1.6">${esc(S.auth.reason)}</p>` : ""}
 
@@ -714,9 +723,9 @@ function LoginGateHTML() {
       ${S.auth.error ? `<div class="alert al-warn" style="margin:16px 0">${esc(S.auth.error)}</div>` : ""}
 
       <form id="emailAuthForm" style="text-align:left;margin-top:16px">
-        ${mode === "signup" ? `<div style="margin-bottom:12px"><label class="lbl">Nombre completo</label><input class="inp" name="name" placeholder="Tu nombre" required></div>` : ""}
-        <div style="margin-bottom:12px"><label class="lbl">Correo electrónico</label><input class="inp" name="email" type="email" placeholder="tucorreo@ejemplo.com" required></div>
-        <div style="margin-bottom:8px"><label class="lbl">Contraseña</label><input class="inp" name="password" type="password" placeholder="Mínimo 6 caracteres" minlength="6" required></div>
+        ${mode === "signup" ? `<label class="field" style="margin-bottom:12px"><span class="lbl">Nombre completo</span><input class="inp" name="name" autocomplete="name" maxlength="100" placeholder="Tu nombre" required></label>` : ""}
+        <label class="field" style="margin-bottom:12px"><span class="lbl">Correo electrónico</span><input class="inp" name="email" type="email" autocomplete="email" maxlength="254" placeholder="tucorreo@ejemplo.com" required></label>
+        <label class="field" style="margin-bottom:8px"><span class="lbl">Contraseña</span><input class="inp" name="password" type="password" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" placeholder="Mínimo 6 caracteres" minlength="6" required></label>
         ${mode === "signin" ? `<button type="button" class="btn btn-ghost" style="padding:0;font-size:var(--t-xs);margin-bottom:16px" id="forgotPasswordBtn">¿Olvidaste tu contraseña?</button>` : `<div style="margin-bottom:16px"></div>`}
         <button type="submit" class="btn btn-navy full" style="padding:12px" aria-disabled="${S.auth.emailBusy}">${S.auth.emailBusy ? "Un momento..." : (mode === "signin" ? "Iniciar sesión" : "Crear cuenta")}</button>
       </form>
@@ -729,7 +738,7 @@ function LoginGateHTML() {
       <p style="font-size:var(--t-xs);color:var(--muted);margin-top:16px">Al continuar aceptas usar tu cuenta solo para identificarte en TUCADI.</p>
       <button type="button" class="btn btn-ghost" style="margin-top:8px;font-size:var(--t-sm)" data-login-back>← Volver sin iniciar sesión</button>
     </div>
-  </div>`;
+  </main>`;
 }
 
 // Cinco estrellas con relleno proporcional: 4.8 pinta el 96 %, no 4 estrellas.
@@ -755,7 +764,7 @@ function NavHTML() {
           </div>
           <button id="signOutBtn">Cerrar sesión</button>
         </div>` : ""}
-    </div>` : `<button class="nlink nlogin" data-login>Entrar</button>`;
+    </div>` : S.auth.loading ? "" : `<button class="nlink nlogin" data-login>Entrar</button>`;
 
   const profileLabel = S.myTech.doc ? "Mi perfil" : "Soy técnico";
   const isActiveTech = S.myTech.doc && S.myTech.doc.status === "activo";
@@ -763,7 +772,7 @@ function NavHTML() {
   const clientPendingReviewCount = (S.myRequests.list || []).filter(needsClient).length;
   const totalBellCount = techNewNotifCount + clientPendingReviewCount;
   const bellBtn = (isActiveTech || clientPendingReviewCount > 0) ? `
-    <button class="bell-btn" data-open-notifications title="Notificaciones">
+    <button class="bell-btn" data-open-notifications title="Notificaciones" aria-label="Notificaciones">
       ${BELL_SVG}
       ${totalBellCount > 0 ? `<span class="bell-badge">${totalBellCount > 9 ? "9+" : totalBellCount}</span>` : ""}
     </button>` : "";
@@ -777,7 +786,7 @@ function NavHTML() {
         <button class="nlink" data-nav="how">¿Cómo funciona?</button>
         <button class="nlink" data-nav="myservices">Mis servicios</button>
         ${isAdmin(user) ? `<button class="nlink" data-nav="admin">Admin</button>` : ""}
-        <button class="hamburger-btn" data-toggle-mobile-menu title="Menú">${S.ui.mobileMenuOpen ? CLOSE_SVG : MENU_SVG}</button>
+        <button class="hamburger-btn" data-toggle-mobile-menu title="Menú" aria-label="Menú" aria-expanded="${S.ui.mobileMenuOpen}">${S.ui.mobileMenuOpen ? CLOSE_SVG : MENU_SVG}</button>
         <button class="ncta" data-nav="signup">${profileLabel}</button>
         ${bellBtn}
         ${userBlock}
@@ -801,7 +810,7 @@ function FooterHTML() {
       <p style="font-size:var(--t-sm);margin-top:8px">Técnicos locales de confianza · Hermosillo, Sonora</p>
     </div>
     <div style="display:flex;gap:4px;flex-wrap:wrap">
-      ${links.map(([l, p]) => `<button class="btn btn-ghost" style="color:rgba(255,255,255,.6);font-size:var(--t-sm)" data-nav="${p}">${l}</button>`).join("")}
+      ${links.map(([l, p]) => `<button class="btn btn-ghost" style="color:rgba(255,255,255,.7);font-size:var(--t-sm)" data-nav="${p}">${l}</button>`).join("")}
     </div>
     <p style="font-size:var(--t-xs);width:100%;text-align:center;border-top:1px solid rgba(255,255,255,.1);padding-top:16px;margin-top:4px">
       © 2026 TUCADI · Hermosillo, Sonora, México · Fase de validación, sin costo
@@ -809,7 +818,7 @@ function FooterHTML() {
   </div></footer>`;
 }
 
-function TechCardHTML(tech) {
+function TechCardHTML(tech, h = "h3") {
   const expBadge = tech.experienceYears ? `${tech.experienceYears} años` : tech.experienceLabel;
   const ratingBlock = tech.rating != null
     ? `<strong>${tech.rating}</strong> ${starsHTML(tech.rating, 16)} <span>(${tech.reviewCount})</span>`
@@ -819,7 +828,7 @@ function TechCardHTML(tech) {
     <div class="tech-top">
       <div class="av" style="background:${tech.avatarColor}">${esc(tech.avatar)}</div>
       <div class="tech-id">
-        <h3>${esc(tech.name)}</h3>
+        <${h}>${esc(tech.name)}</${h}>
         <div class="tech-rating">${ratingBlock}</div>
       </div>
     </div>
@@ -1016,7 +1025,7 @@ function TechResultsHTML() {
   return `
     <p style="font-size:var(--t-sm);color:var(--muted);margin-bottom:16px">${list.length} técnico${list.length !== 1 ? "s" : ""} encontrado${list.length !== 1 ? "s" : ""}</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px">
-      ${list.map(t => TechCardHTML(t)).join("")}
+      ${list.map(t => TechCardHTML(t, "h2")).join("")}
     </div>`;
 }
 
@@ -1040,7 +1049,7 @@ function ListHTML() {
     <div class="filter-bar glass">
       <div class="con" style="padding:12px 16px">
         <div style="display:flex;gap:8px;align-items:center">
-          <input class="inp" placeholder="🔍  Buscar técnico..." data-list-search value="${esc(S.list.search)}" style="flex:1">
+          <input class="inp" placeholder="🔍  Buscar técnico..." data-list-search aria-label="Buscar técnico" value="${esc(S.list.search)}" style="flex:1">
           <button class="btn btn-outline" style="flex-shrink:0;padding:12px 16px;position:relative;gap:8px" data-filter-toggle>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
             Filtros
@@ -1049,15 +1058,15 @@ function ListHTML() {
         </div>
         ${S.list.open ? `
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-            <select class="sel" data-list-svc>
+            <select class="sel" data-list-svc aria-label="Servicio">
               <option value="">Todos los servicios</option>
               ${["Instalación", "Reparación", "Mantenimiento"].map(o => `<option ${S.list.svc === o ? "selected" : ""}>${o}</option>`).join("")}
             </select>
-            <select class="sel" data-list-zone>
+            <select class="sel" data-list-zone aria-label="Zona">
               <option value="">Todas las zonas</option>
               ${zones.map(z => `<option ${S.list.zone === z ? "selected" : ""}>${esc(z)}</option>`).join("")}
             </select>
-            <select class="sel" data-list-rating>
+            <select class="sel" data-list-rating aria-label="Calificación mínima">
               <option value="">Cualquier calificación</option>
               <option value="4.8" ${S.list.rating === "4.8" ? "selected" : ""}>4.8+ ⭐</option>
               <option value="4.5" ${S.list.rating === "4.5" ? "selected" : ""}>4.5+ ⭐</option>
@@ -1115,7 +1124,7 @@ function RequestHTML() {
           </div>
         </div>
 
-        <h2 style="font-family:var(--fd);font-size:var(--t-xl);font-weight:700;color:var(--navy);margin-bottom:8px">Cuéntanos qué necesitas</h2>
+        <h1 style="font-family:var(--fd);font-size:var(--t-xl);font-weight:700;color:var(--navy);margin-bottom:8px">Cuéntanos qué necesitas</h1>
         <p style="font-size:var(--t-sm);color:var(--mid);margin-bottom:24px;line-height:1.6">Arma tu solicitud y te conectamos directo por WhatsApp con ${esc(tech.name.split(" ")[0])}.</p>
 
         ${tech.jobs && tech.jobs.length > 0 ? `
@@ -1137,11 +1146,11 @@ function RequestHTML() {
         </div>
         <p style="font-size:var(--t-xs);color:var(--muted);margin-top:-12px;margin-bottom:24px">Precio de referencia del técnico. Lo confirman entre ustedes por WhatsApp.</p>` : ""}
 
-        <label class="lbl">Describe el problema (opcional, pero ayuda)</label>
-        <textarea class="inp" id="reqDesc" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:24px">${esc(S.request.description)}</textarea>
+        <label class="lbl" for="reqDesc">Describe el problema (opcional, pero ayuda)</label>
+        <textarea class="inp" id="reqDesc" maxlength="2000" placeholder="Ej. El aire enciende pero no enfría" style="margin-bottom:24px">${esc(S.request.description)}</textarea>
 
         ${sendButton}
-        <p style="font-size:var(--t-xs);color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico.</p>
+        <p style="font-size:var(--t-xs);color:var(--muted);text-align:center;margin-top:12px">Fase de prueba: por ahora TUCADI no cobra nada. Coordinas el trabajo directo con el técnico, que verá tu nombre, tu correo y lo que escribas aquí.</p>
       </div>
     </div>
   </div>`;
@@ -1315,16 +1324,16 @@ function RegistrationFormHTML(existing) {
   return `
   <form class="card-flat" style="padding:24px 16px" id="signupForm">
     <div style="display:flex;flex-direction:column;gap:16px">
-      <div><label class="lbl">Nombre completo *</label><input class="inp" placeholder="Ej. Carlos Mendoza" required name="name" value="${esc(d.name || "")}"></div>
-      <div><label class="lbl">Nombre del negocio</label><input class="inp" placeholder="Opcional" name="business" value="${esc(d.business || "")}"></div>
-      <div><label class="lbl">WhatsApp / Teléfono *</label><input class="inp" placeholder="662-XXX-XXXX" required type="tel" name="phone" value="${esc(d.phone || "")}"></div>
-      <div>
-        <label class="lbl">Años de experiencia *</label>
+      <label class="field"><span class="lbl">Nombre completo *</span><input class="inp" placeholder="Ej. Carlos Mendoza" required maxlength="100" autocomplete="name" name="name" value="${esc(d.name || "")}"></label>
+      <label class="field"><span class="lbl">Nombre del negocio</span><input class="inp" placeholder="Opcional" maxlength="100" autocomplete="organization" name="business" value="${esc(d.business || "")}"></label>
+      <label class="field"><span class="lbl">WhatsApp / Teléfono *</span><input class="inp" placeholder="662-XXX-XXXX" required type="tel" autocomplete="tel" maxlength="25" name="phone" value="${esc(d.phone || "")}"></label>
+      <label class="field">
+        <span class="lbl">Años de experiencia *</span>
         <select class="sel" required name="experience">
           <option value="">Selecciona...</option>
           ${EXP_OPTS.map(o => `<option ${d.experience === o ? "selected" : ""}>${o}</option>`).join("")}
         </select>
-      </div>
+      </label>
 
       <div>
         <label class="lbl">Categoría de servicio *</label>
@@ -1345,7 +1354,7 @@ function RegistrationFormHTML(existing) {
           ${SERVICE_OPTS.map(s => `<button type="button" class="svc-btn ${selServices.has(s) ? "selected" : ""}" data-service-toggle="${esc(s)}">${esc(s)}</button>`).join("")}
           <button type="button" class="svc-btn ${otherService ? "selected" : ""}" id="svcOtherToggle" data-service-toggle="Otro">Otro</button>
         </div>
-        <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional que ofreces" style="margin-top:8px;display:${otherService ? "block" : "none"}" name="serviceOther" value="${esc(otherService)}">
+        <input class="inp" id="svcOtherInput" maxlength="100" aria-label="Otro servicio que ofreces" placeholder="Describe el servicio adicional que ofreces" style="margin-top:8px;display:${otherService ? "block" : "none"}" name="serviceOther" value="${esc(otherService)}">
       </div>
 
       <div>
@@ -1362,7 +1371,7 @@ function RegistrationFormHTML(existing) {
         </div>
       </div>
 
-      <div><label class="lbl">Cuéntanos sobre tu trabajo</label><textarea class="inp" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces..." name="description">${esc(d.description || "")}</textarea></div>
+      <label class="field"><span class="lbl">Cuéntanos sobre tu trabajo</span><textarea class="inp" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces..." maxlength="2000" name="description">${esc(d.description || "")}</textarea></label>
       <button type="submit" class="btn btn-navy full" style="padding:16px;font-size:var(--t-md)">${d.status === "activo" ? "Guardar cambios" : d.status === "rechazado" ? "Reenviar solicitud →" : "Enviar solicitud →"}</button>
       ${d.status !== "activo" ? `<p style="font-size:var(--t-xs);color:var(--muted);text-align:center">Registro gratuito. Te contactamos para activar tu perfil. Cualquiera podrá ver tu perfil y tus reseñas; tu teléfono, solo quien tenga cuenta.</p>` : ""}
       ${S.myTech.saved ? `<p style="font-size:var(--t-sm);color:var(--green);text-align:center;font-weight:600">✓ Cambios guardados</p>` : ""}
@@ -1521,15 +1530,15 @@ function MyProfileViewHTML(tech) {
   const infoBlock = editing === "info" ? `
     <form class="card-flat profile-edit-card" id="editInfoForm">
       <div style="display:flex;flex-direction:column;gap:16px">
-        <div><label class="lbl">Nombre completo *</label><input class="inp" required name="name" value="${esc(tech.name || "")}"></div>
-        <div><label class="lbl">Nombre del negocio</label><input class="inp" name="business" value="${esc(tech.business || "")}"></div>
-        <div><label class="lbl">WhatsApp / Teléfono *</label><input class="inp" required type="tel" name="phone" value="${esc(phone)}"></div>
-        <div>
-          <label class="lbl">Años de experiencia *</label>
+        <label class="field"><span class="lbl">Nombre completo *</span><input class="inp" required maxlength="100" autocomplete="name" name="name" value="${esc(tech.name || "")}"></label>
+        <label class="field"><span class="lbl">Nombre del negocio</span><input class="inp" maxlength="100" autocomplete="organization" name="business" value="${esc(tech.business || "")}"></label>
+        <label class="field"><span class="lbl">WhatsApp / Teléfono *</span><input class="inp" required type="tel" autocomplete="tel" maxlength="25" name="phone" value="${esc(phone)}"></label>
+        <label class="field">
+          <span class="lbl">Años de experiencia *</span>
           <select class="sel" required name="experience">
             ${EXP_OPTS.map(o => `<option ${tech.experience === o ? "selected" : ""}>${o}</option>`).join("")}
           </select>
-        </div>
+        </label>
         <div style="display:flex;gap:8px">
           <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
           <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
@@ -1562,7 +1571,7 @@ function MyProfileViewHTML(tech) {
         ${SERVICE_OPTS.map(s => `<button type="button" class="svc-btn ${(tech.services || []).includes(s) ? "selected" : ""}" data-service-toggle="${esc(s)}">${esc(s)}</button>`).join("")}
         <button type="button" class="svc-btn ${otherService ? "selected" : ""}" id="svcOtherToggle" data-service-toggle="Otro">Otro</button>
       </div>
-      <input class="inp" id="svcOtherInput" placeholder="Describe el servicio adicional" style="margin-bottom:16px;display:${otherService ? "block" : "none"}" value="${esc(otherService)}">
+      <input class="inp" id="svcOtherInput" maxlength="100" aria-label="Otro servicio que ofreces" placeholder="Describe el servicio adicional" style="margin-bottom:16px;display:${otherService ? "block" : "none"}" value="${esc(otherService)}">
       <div style="display:flex;gap:8px">
         <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
         <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
@@ -1603,8 +1612,8 @@ function MyProfileViewHTML(tech) {
   // ── Descripción ──
   const descBlock = editing === "description" ? `
     <form class="card-flat profile-edit-card" id="editDescriptionForm">
-      <label class="lbl">Sobre tu trabajo</label>
-      <textarea class="inp" name="description" style="margin:8px 0 16px;min-height:100px" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces...">${esc(tech.description || "")}</textarea>
+      <label class="lbl" for="editDescription">Sobre tu trabajo</label>
+      <textarea class="inp" id="editDescription" maxlength="2000" name="description" style="margin:8px 0 16px;min-height:100px" placeholder="Marcas que manejas, tus especialidades, garantías que ofreces...">${esc(tech.description || "")}</textarea>
       <div style="display:flex;gap:8px">
         <button type="submit" class="btn btn-navy" style="font-size:var(--t-sm);padding:8px 16px">Guardar</button>
         <button type="button" class="btn btn-outline" style="font-size:var(--t-sm);padding:8px 16px" data-cancel-edit-section>Cancelar</button>
@@ -1912,10 +1921,19 @@ function pageHTML() {
   }
 }
 
+const PAGE_TITLES = {
+  list: "Técnicos disponibles", how: "¿Cómo funciona?", eval: "Solicitar servicio", signup: "Soy técnico",
+  admin: "Administración", myservices: "Mis servicios", login: "Iniciar sesión",
+};
+const HOME_TITLE = document.title;
+
 function renderApp() {
   const root = document.getElementById("root");
+  const pageName = S.page === "profile" ? allTechnicians().find(t => t.id === S.eid)?.name : PAGE_TITLES[S.page];
+  document.title = pageName ? `${pageName} · TUCADI` : HOME_TITLE;
 
-  if (S.auth.loading) {
+  // La portada no espera a saber si hay sesión; el enlace de reseña sí.
+  if (S.auth.loading && S.reviewLink) {
     root.innerHTML = `<div class="login-gate"><div style="color:white;font-family:var(--fd);font-size:var(--t-md)">Cargando…</div></div>`;
     return;
   }
@@ -2444,6 +2462,9 @@ document.addEventListener("submit", async (e) => {
       payload = { description: form.description.value.trim() };
     }
 
+    const formError = techFormError(payload);
+    if (formError) { alert(formError); return; }
+
     if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Guardando..."; }
     try {
       // En una ficha pública el teléfono se guarda aparte, en contactos_tecnicos.
@@ -2479,6 +2500,8 @@ document.addEventListener("submit", async (e) => {
   }
   const selectedZones = Array.from(form.querySelectorAll('input[name="zone"]:checked')).map(cb => cb.value);
 
+  const formError = techFormError({ phone: form.phone.value.trim(), services: selectedServices });
+  if (formError) { alert(formError); return; }
   if (selectedZones.length === 0) {
     alert("Selecciona al menos una zona de cobertura.");
     return;
@@ -2518,13 +2541,13 @@ document.addEventListener("submit", async (e) => {
         resubmittedAt: serverTimestamp(),
       });
     } else {
-      // Alta nueva.
-      await addDoc(collection(db, "tecnicos"), {
+      // Alta nueva. El id es la cuenta: las reglas permiten un solo registro por persona.
+      await setDoc(doc(db, "tecnicos", auth.currentUser.uid), {
         ...payload,
         status: "pendiente",
         createdAt: serverTimestamp(),
-        submittedBy: auth.currentUser ? auth.currentUser.uid : null,
-        submittedByEmail: auth.currentUser ? auth.currentUser.email : null,
+        submittedBy: auth.currentUser.uid,
+        submittedByEmail: auth.currentUser.email,
       });
     }
   } catch (err) {
@@ -2532,6 +2555,17 @@ document.addEventListener("submit", async (e) => {
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalLabel; }
     alert("No se pudo guardar tu información. Revisa tu conexión e intenta de nuevo.");
   }
+});
+
+// ─── AVISO DE COOKIES ────────────────────────────────────────────────────────────
+// Solo se guarda la sesión (Firebase) y que ya se leyó este aviso; no hay nada que rechazar.
+const cookieNote = document.getElementById("cookieNote");
+try {
+  cookieNote.hidden = localStorage.getItem("aviso-cookies") === "visto";
+} catch { cookieNote.hidden = false; }
+document.getElementById("cookieOk").addEventListener("click", () => {
+  cookieNote.hidden = true;
+  try { localStorage.setItem("aviso-cookies", "visto"); } catch { /* navegación privada: se vuelve a mostrar */ }
 });
 
 // ─── INIT ────────────────────────────────────────────────────────────────────────

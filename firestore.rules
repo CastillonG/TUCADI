@@ -27,7 +27,13 @@ service cloud.firestore {
     function validProfile(d) {
       return d.name is string && d.name.size() > 0 && d.name.size() <= 100
         && !d.name.matches('(?s).*[<>"].*')
-        && (!('phone' in d) || validPhone(d.phone));
+        && (!('phone' in d) || validPhone(d.phone))
+        && shortText(d, 'business', 100) && shortText(d, 'description', 2000)
+        && d.get('services', []).size() <= 10 && d.get('zones', []).size() <= 20;
+    }
+
+    function shortText(d, field, max) {
+      return d.get(field, '') is string && d.get(field, '').size() <= max;
     }
 
     function validPhone(p) {
@@ -81,7 +87,8 @@ service cloud.firestore {
             || resource.data.submittedBy == request.auth.uid
             || isAdmin()));
 
-      allow create: if signedIn()
+      // El id es el de la cuenta: un solo registro por persona.
+      allow create: if signedIn() && docId == request.auth.uid
         && request.resource.data.keys().hasOnly(profileFields().concat(
              ['status', 'createdAt', 'submittedBy', 'submittedByEmail']))
         && request.resource.data.status == 'pendiente'
@@ -136,8 +143,11 @@ service cloud.firestore {
         && request.resource.data.clientUid == request.auth.uid
         && request.resource.data.status == 'nueva'
         && request.resource.data.reviewed == false
-        && !('techDoneAt' in request.resource.data)
-        && !('clientDoneAt' in request.resource.data)
+        && request.resource.data.keys().hasOnly(['technicianId', 'technicianPhone',
+             'technicianName', 'jobName', 'jobPrice', 'description', 'clientName',
+             'clientEmail', 'clientUid', 'status', 'reviewed', 'createdAt'])
+        && shortText(request.resource.data, 'description', 2000)
+        && shortText(request.resource.data, 'clientName', 100)
         && tech(request.resource.data.technicianId).status == 'activo'
         && tech(request.resource.data.technicianId).submittedBy != request.auth.uid;
 
@@ -191,7 +201,14 @@ service cloud.firestore {
     }
 
     match /reportes_tecnicos/{docId} {
+      // Un reporte por persona y técnico, solo con los motivos de la lista.
       allow create: if signedIn()
+        && docId == request.auth.uid + '_' + request.resource.data.technicianId
+        && request.resource.data.keys().hasOnly(['technicianId', 'technicianName', 'reasons',
+             'reporterUid', 'reporterEmail', 'reporterName', 'status', 'createdAt'])
+        && request.resource.data.reasons.size() <= 10
+        && shortText(request.resource.data, 'technicianName', 100)
+        && shortText(request.resource.data, 'reporterName', 100)
         && request.resource.data.reporterUid == request.auth.uid
         && request.resource.data.status == 'pendiente';
       allow read, update, delete: if isAdmin();
